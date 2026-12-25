@@ -1,0 +1,285 @@
+import { makeView } from '../src/render/world.js';
+import { Race, emptyControls, bestSheet, clamp, wrap } from '../src/sim/race.js';
+import { RACES } from '../src/sim/courses.js';
+import { hostRoom } from '../src/net/room.js';
+import { L, esc, TEAMS, ROLES, RACE_TEXT, HINTS, time, ordinal } from '../src/text.js';
+import { sound } from './sound.js';
+
+const $ = (id) => document.getElementById(id);
+const STEP = 1 / 60, DEG = 180 / Math.PI, KEYS = 'keyboard';
+const view = makeView($('view'));
+const players = new Map();           // id -> { id, name, conn, last, input, seat: { boat, role } | null, ready }
+const MAX = TEAMS.length, help = TEAMS.map(() => 'relaxed');
+let teams = 2, autoTeams = true;      // boats in the match; follows the number of people until someone picks a number
+let phase = 'lobby', round = 0, race, code = '', online = false, points = TEAMS.map(() => 0), lastResults = null, picked = null, results = 0;
+
+// ---------- people and seats
+const boatsNow = () => TEAMS.slice(0, teams).map((_, i) => i);
+const seatOf = (boat, role) => [...players.values()].find((p) => p.seat?.boat === boat && p.seat.role === role);
+const here = (p) => p && (p.id === KEYS || performance.now() - p.last < 2500);
+const crewNames = (i) => ['helm', 'sail'].map((r) => seatOf(i, r)?.name).filter(Boolean).join(' & ') || L('Computer', 'Computer');
+const matePlayer = (p) => p.seat && seatOf(p.seat.boat, p.seat.role === 'helm' ? 'sail' : 'helm');
+const seated = () => [...players.values()].filter((p) => p.seat && here(p));
+
+function sit(p, seat) {
+  const other = seat && seatOf(seat.boat, seat.role);
+  if (other && other !== p) other.seat = p.seat;
+  p.seat = seat; p.ready = false; paint();
+}
+function freeSeat() { // fill boats one after the other, so partners sit together
+  for (const b of boatsNow()) for (const role of ['helm', 'sail']) if (!seatOf(b, role)) return { boat: b, role };
+  return null;
+}
+function setTeams(n) { // more or fewer boats; whoever loses a seat gets another one, or waits
+  n = clamp(n, 1, MAX); if (n === teams || phase !== 'lobby') return;
+  teams = n; newRace(Math.floor(Math.random() * 3)); race.clock = -8;
+  for (const p of players.values()) if (p.seat?.boat >= teams) p.seat = null;
+  for (const p of players.values()) if (!p.seat) p.seat = freeSeat();
+}
+const fitTeams = () => { if (autoTeams) setTeams(Math.max(2, Math.ceil(players.size / 2))); };
+function drop(id) { players.get(id)?.conn?.close(); players.delete(id); fitTeams(); paint(); }
+function shuffle() {
+  const all = [...players.values()]; all.forEach((p) => { p.seat = null; });
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  // enough boats for everyone? then one person each, otherwise pairs
+  all.forEach((p, i) => { p.seat = all.length <= teams ? { boat: i, role: 'helm' } : freeSeat(); }); paint();
+}
+function swapJobs(boat) {
+  const a = seatOf(boat, 'helm'), b = seatOf(boat, 'sail');
+  if (a) a.seat = { boat, role: 'sail' }; if (b) b.seat = { boat, role: 'helm' };
+  for (const p of [a, b]) if (p) p.ready = false;
+  paint();
+}
+
+// ---------- phones
+const freshInput = () => ({ steer: 0, sheet: .35, weight: 0, shakes: 0, q: -1 });
+const num = (v, a, b, d) => (Number.isFinite(v) ? clamp(v, a, b) : d);
+hostRoom({
+  code(c) { code = c; paint(); },
+  status(ok) { online = ok; paint(); },
+  join() {},
+  leave(conn) { const p = players.get(conn.player); if (p?.conn === conn) { p.last = 0; paint(); } },
+  message(conn, d) {
+    if (d.t === 'hello' && typeof d.id === 'string' && d.id !== KEYS) {
+      conn.player = d.id; let p = players.get(d.id);
+      if (!p) { if (players.size >= MAX * 2) return; p = { id: d.id, seat: null }; players.set(d.id, p); fitTeams(); p.seat ??= freeSeat(); }
+      if (p.conn && p.conn !== conn) p.conn.close();
+      Object.assign(p, { conn, name: String(d.name || '?').slice(0, 14), last: performance.now(), input: freshInput() });
+      paint(); return;
+    }
+    const p = players.get(conn.player); if (!p || p.conn !== conn) return;
+    const was = here(p); p.last = performance.now(); if (!was) paint();
+    if (d.t === 'in' && d.q > p.input.q) { const i = p.input;
+      p.input = { q: d.q, steer: num(d.s, -1, 1, i.steer), sheet: num(d.m, 0, 1, i.sheet), weight: num(d.w, -1, 1, i.weight), shakes: num(d.k, 0, 1e6, i.shakes) };
+    } else if (d.t === 'ready' && phase !== 'sail' && phase !== 'lobby') { p.ready = true; paint(); allReady(); }
+    else if (d.t === 'swap' && p.seat && phase === 'intro') swapJobs(p.seat.boat);
+  },
+});
+function allReady() {
+  const s = seated(); if (!s.length || !s.every((p) => p.ready || p.id === KEYS)) return;
+  if (phase === 'intro') go('sail'); else if (phase === 'results') next();
+}
+setInterval(() => { // tell every phone what to show
+  for (const p of players.values()) {
+    if (!p.conn?.open) continue;
+    const b = p.seat && phase === 'sail' ? race.boats[p.seat.boat] : null;
+    p.conn.send({ t: 's', phase, seat: p.seat, mate: matePlayer(p)?.name ?? null, ready: !!p.ready, round, look: RACES[round]?.id,
+      points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, rel: b.rel, side: b.side, best: help[b.i] === 'sailor' ? null : bestSheet(b.rel), drive: b.drive, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel }) });
+  }
+}, 120);
+let awayKey = '';
+setInterval(() => { const k = [...players.values()].map((p) => +here(p)).join(); if (k !== awayKey) { awayKey = k; paint(); allReady(); } }, 700);
+
+// ---------- keyboard as a player: arrows steer and trim, A/D lean, space shakes
+const down = new Set();
+addEventListener('keydown', (e) => {
+  if (e.key.startsWith('Arrow') || (e.key === ' ' && phase === 'sail')) e.preventDefault();
+  if (!e.repeat) { down.add(e.key.toLowerCase()); const k = players.get(KEYS); if (e.key === ' ' && k) k.input.shakes++;
+    if (e.key === 'm') sound.mute(); if (e.key === 'f') fullscreen(); if (e.key === 'Escape' && phase === 'sail') go('lobby'); }
+});
+addEventListener('keyup', (e) => down.delete(e.key.toLowerCase())); addEventListener('blur', () => down.clear());
+function readKeys(dt) {
+  const p = players.get(KEYS); if (!p) return; const i = p.input, on = (k) => +down.has(k);
+  i.steer = (on('arrowright') - on('arrowleft')) * .8; i.weight = on('d') - on('a');
+  i.sheet = clamp(i.sheet + (on('arrowup') - on('arrowdown')) * dt * .6);
+}
+const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {});
+
+// ---------- game flow
+const newRace = (i) => { race = new Race(RACES[i], { travel: view.travel, height: view.waves.height, teams }); view.load(race, TEAMS.slice(0, teams).map((t) => t.color)); document.body.style.setProperty('--n', teams); };
+function go(to) {
+  if (to === 'lobby') { round = 0; points = TEAMS.map(() => 0); newRace(Math.floor(Math.random() * 3)); race.clock = -8; }
+  if (to === 'intro') newRace(round);
+  for (const p of players.values()) p.ready = false;
+  phase = to; document.body.dataset.phase = to; $('count').textContent = ''; results = 0;
+  if (to === 'sail') { sound.start(); buildHuds(); }
+  paint();
+}
+function startMatch() { sound.start(); if (!document.fullscreenElement) fullscreen(); round = 0; points = TEAMS.map(() => 0); go('intro'); }
+function finishRace() {
+  lastResults = race.results(); for (const r of lastResults) points[r.boat] += r.points;
+  sound.win(); go(round === RACES.length - 1 ? 'podium' : 'results');
+}
+function next() {
+  round++;
+  if (round === 1) for (const b of boatsNow()) if (seatOf(b, 'helm') && seatOf(b, 'sail')) swapJobs(b);
+  go('intro');
+}
+const standings = () => boatsNow().map((boat) => ({ boat, pts: points[boat], last: lastResults.find((r) => r.boat === boat) })).sort((a, b) => b.pts - a.pts || a.last.place - b.last.place);
+
+function controls() {
+  return boatsNow().map((i) => {
+    const c = emptyControls(), h = seatOf(i, 'helm'), s = seatOf(i, 'sail'); c.help = help[i];
+    if (phase !== 'sail') return c;
+    if (here(h)) { c.helm = 'human'; c.steer = h.input.steer; }
+    if (here(s)) { c.sail = 'human'; c.sheet = s.input.sheet; c.weight = s.input.weight; }
+    c.shakes = (h?.input.shakes ?? 0) + (s?.input.shakes ?? 0);
+    return c;
+  });
+}
+function hint(b) {
+  if (b.finish) return null;
+  if (b.capsized) return 'shake';
+  if (Math.abs(b.heel) > .62) return b.heel > 0 ? 'leanL' : 'leanR';
+  if (b.off) return 'off';
+  if (b.early > 0 && race.clock > 0) return 'early';
+  if (Math.abs(b.rel) * DEG < 34 && b.v < 2.6) return 'irons';
+  if (help[b.i] === 'sailor') return null;
+  return b.drive > .85 ? 'ok' : b.trim > 0 ? 'in' : 'out';
+}
+function onEvent(e) {
+  if (e.type === 'capsize') view.splash(e.boat);
+  if (phase !== 'sail') return;
+  if (e.type === 'gun') sound.horn(); else if (e.type === 'gate' || e.type === 'started') sound.gate(); else if (e.type === 'finish') sound.win();
+  else if (e.type === 'capsize' || e.type === 'early') sound.oops(); else if (e.type === 'bump' || e.type === 'gybe') sound.bump();
+  if (e.type === 'over') results = performance.now() + 3500;
+}
+
+// ---------- on-screen gauges
+let huds = [];
+function buildHuds() {
+  $('huds').innerHTML = TEAMS.slice(0, teams).map((t, i) => `<div class="hud" style="--team:${t.color};--on:${t.on}">
+    <div class="place"><b></b><span>${esc(crewNames(i))}</span></div>
+    <div class="next"><svg viewBox="0 0 60 60"><path d="M30 5 52 33 38 30 38 55 22 55 22 30 8 33Z"/></svg><span></span></div>
+    <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><g><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><path class="arrow" d="M50 27 39 11 47 13 47 -3 53 -3 53 13 61 11Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="sweet"/><path class="boom" d="M50 42V74"/></svg>
+    <canvas class="map"></canvas><p class="say"><span></span><i></i></p>
+    <div class="trim"><em style="font-style:normal"></em><b></b><div class="gauge"><i></i></div></div></div>`).join('');
+  huds = [...$('huds').children].map((e) => { const q = (s) => e.querySelector(s);
+    return { place: q('.place b'), arrow: q('.next svg'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), boom: q('.boom'), sweet: q('.sweet'), map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
+}
+// slice around the best sail angle, seen from above with the bow up
+const wedge = (x, y, r, side, deg, half = 8) => { const p = (a) => `${x + side * Math.sin(a / DEG) * r} ${y + Math.cos(a / DEG) * r}`;
+  return `M${x} ${y}L${p(deg - half)}A${r} ${r} 0 0 ${side > 0 ? 0 : 1} ${p(deg + half)}Z`; };
+const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+let last10 = 99;
+function hud(t) {
+  race.boats.forEach((b, i) => {
+    const h = huds[i], g = race.gates[b.gate], hi = hint(b), sailor = help[i] === 'sailor';
+    set(h.place, ordinal(b.finish || b.place));
+    h.dial.setAttribute('transform', `rotate(${-b.rel * DEG} 50 50)`);
+    h.next.hidden = !g;
+    if (g) {
+      const to = sailor ? race.headingTo(b, g.x, g.z) : b.route;
+      h.arrow.style.transform = `rotate(${-wrap(to - b.h) * DEG}deg)`;
+      set(h.dist, (g.start ? L('Start line', 'Startlinie') : g.finish ? L('Finish', 'Ziel') : `${L('Gate', 'Tor')} ${b.gate}/${race.gates.length - 1}`) + ` · ${Math.round(Math.hypot(b.x - g.x, b.z - g.z) / 5) * 5} m`);
+    }
+    set(h.kn, `${Math.round(b.v * 1.944)} kn`); h.gauge.hidden = sailor; h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
+    h.boom.setAttribute('transform', `rotate(${-b.boom * b.swing * DEG} 50 42)`);
+    h.sweet.setAttribute('d', sailor ? '' : wedge(50, 42, 38, b.side, bestSheet(b.rel) * 90));
+    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : ['shake', 'leanL', 'leanR', 'off', 'early', 'irons'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
+    h.say.hidden = !big; set(h.text, big); h.say.classList.toggle('calm', !!b.finish || big === HINTS.zigzag);
+    h.bar.hidden = !b.capsized; h.bar.style.setProperty('--p', `${clamp(b.righting) * 100}%`);
+    set(h.trim, ['in', 'out', 'ok'].includes(hi) ? HINTS[hi] : b.shadow ? L('In wind shadow', 'Im Windschatten') : L('Sail power', 'Segelkraft'));
+  });
+  if (t - (hud.map ?? 0) > 100) { hud.map = t; huds.forEach((h, i) => drawMap(h.map, race, i)); }
+  const c = $('count'), left = Math.ceil(-race.clock);
+  if (race.clock < 0) {
+    if (left !== last10 && left <= 5) sound.tick(); last10 = left; c.className = left <= 5 ? 'big' : '';
+    set(c.firstChild?.tagName ? c.firstChild : c.appendChild(document.createElement('span')), left <= 5 ? String(left) : L(`Start in ${left} s. Try your controls, stay behind the line`, `Start in ${left} s. Probiert die Steuerung, bleibt hinter der Linie`));
+  } else { c.className = race.clock < 1.6 ? 'big' : ''; const s = c.firstChild ?? c.appendChild(document.createElement('span'));
+    const end = Math.min(race.endAt, race.endAt1 ?? Infinity); set(s, race.clock < 1.6 ? L('Go!', 'Los!') : race.over ? L('Race over', 'Rennen vorbei') : end < Infinity ? `${L('Ends in', 'Endet in')} ${Math.max(0, Math.ceil(end - race.clock))} s` : time(race.clock)); }
+  sound.wind(race.cfg.wind / 14 + .1 * Math.sin(race.t * .4));
+}
+function drawMap(cv, r, me) {
+  const w = cv.width = cv.clientWidth * 2, h = cv.height = cv.clientHeight * 2, x = cv.getContext('2d'), [u0, u1, c0, c1] = r.cfg.bounds;
+  const k = Math.min(w / (c1 - c0 + 30), h / (u1 - u0 + 30)), P = (u, c) => [w / 2 + (c - (c0 + c1) / 2) * k, h / 2 - (u - (u0 + u1) / 2) * k];
+  const line = (a, b, col, lw) => { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.stroke(); };
+  x.fillStyle = '#86adb5'; const [ax, ay] = P(u1, c0); x.fillRect(ax, ay, (c1 - c0) * k, (u1 - u0) * k);
+  const nextGate = me === null ? -1 : r.boats[me].gate, end = (g, s) => P(...r.course(...g.posts[s]));
+  r.gates.forEach((g, i) => { if (i !== nextGate) line(end(g, 0), end(g, 1), '#14243d', w * .025); });
+  if (r.gates[nextGate]) line(end(r.gates[nextGate], 0), end(r.gates[nextGate], 1), '#cf3f2a', w * .05);
+  if (me === null) { x.strokeStyle = '#cf3f2a'; x.lineWidth = w * .014; x.setLineDash([w * .03, w * .025]); x.beginPath(); r.gates.forEach((g, i) => x[i ? 'lineTo' : 'moveTo'](...P(g.u, g.c + (i % 2 ? 7 : -7)))); x.stroke(); return; }
+  [...r.boats].sort((a, b) => (a.i === me) - (b.i === me)).forEach((b) => { const [px, py] = P(...r.course(b.x, b.z)), s = w * (b.i === me ? .085 : .055);
+    x.save(); x.translate(px, py); x.rotate(-wrap(b.h - r.upHeading)); x.beginPath(); x.moveTo(0, -s * 1.3); x.lineTo(s * .8, s); x.lineTo(-s * .8, s); x.closePath(); x.fillStyle = TEAMS[b.i].color; x.fill(); x.strokeStyle = '#14243d'; x.lineWidth = 3; x.stroke(); x.restore(); });
+}
+
+// ---------- lobby, intro and results
+const chip = (p) => `<button type="button" draggable="true" class="chip${picked === p.id ? ' sel' : ''}${here(p) ? '' : ' away'}" data-player="${esc(p.id)}">${esc(p.name)}${p.ready ? ' ✓' : ''}</button>${here(p) ? '' : `<button type="button" class="x" data-drop="${esc(p.id)}" aria-label="${L('Remove', 'Entfernen')} ${esc(p.name)}">×</button>`}`;
+const joinUrl = () => { const u = new URL('../play/', location.href); u.search = location.search; u.hash = code; return u.href; };
+function paint() {
+  if (phase === 'sail') return;
+  const pool = [...players.values()].filter((p) => !p.seat), n = players.size;
+  $('boats').innerHTML = TEAMS.slice(0, teams).map((t, i) => `<div class="boat" style="--team:${t.color}"><div class="card"><h2>${t.name}
+    <button type="button" data-help="${i}" title="${L('How much the boat helps', 'Wie viel das Boot hilft')}">${help[i] === 'sailor' ? L('Sailor: no help', 'Segler: ohne Hilfe') : L('Relaxed: with help', 'Entspannt: mit Hilfe')}</button></h2>
+    ${['helm', 'sail'].map((r) => { const p = seatOf(i, r); return `<div class="seat${p ? ' full' : ''}" data-boat="${i}" data-role="${r}"><b>${ROLES[r]}</b>${p ? chip(p) : `<em>${L('Computer', 'Computer')}</em>`}</div>`; }).join('')}</div></div>`).join('');
+  const el = $('panel');
+  if (phase === 'lobby') {
+    let qr = ''; if (code) { const q = qrcode(0, 'M'); q.addData(joinUrl()); q.make(); qr = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
+    el.innerHTML = `<div id="qr">${qr}</div><div><h1>TK Racing</h1><p>${L('Scan with your phone, or enter this code:', 'Mit dem Handy scannen oder Code eingeben:')}</p>
+      <p class="code">${code || '····'}</p>${online ? '' : `<p class="warn">${L('Connecting to the internet…', 'Verbinde mit dem Internet…')}</p>`}
+      <div class="pool" data-pool>${pool.map(chip).join('') || `<span class="hint">${n ? L('Drag names onto a seat, or click a name and then a seat.', 'Namen auf einen Platz ziehen, oder Name und dann Platz anklicken.') : L('Nobody here yet. Empty seats are played by the computer.', 'Noch niemand da. Leere Plätze spielt der Computer.')}</span>`}</div></div>
+      <div class="acts"><button type="button" class="go" data-act="start">${L('Start the match', 'Los geht’s')}</button>
+      <div class="count"><button type="button" data-teams="-1" aria-label="${L('Fewer boats', 'Weniger Boote')}" ${teams === 1 ? 'disabled' : ''}>−</button><b>${teams} ${teams === 1 ? L('boat', 'Boot') : L('boats', 'Boote')}</b><button type="button" data-teams="1" aria-label="${L('More boats', 'Mehr Boote')}" ${teams === MAX ? 'disabled' : ''}>+</button></div><button type="button" data-act="shuffle">${L('Shuffle teams', 'Teams mischen')}</button>
+      <button type="button" data-act="keys">${players.has(KEYS) ? L('Remove keyboard', 'Tastatur entfernen') : L('Add keyboard player', 'Tastatur mitspielen')}</button><small>F ${L('full screen', 'Vollbild')} · M ${L('sound', 'Ton')}</small></div>`;
+  } else if (phase === 'intro') {
+    const [title, text] = RACE_TEXT[RACES[round].id], s = seated(), k = s.filter((p) => p.ready || p.id === KEYS).length;
+    el.innerHTML = `<div class="two"><div><p>${L('Race', 'Rennen')} ${round + 1} / ${RACES.length}</p><h1>${title}</h1><p>${text}</p>
+      <p style="margin-top:.7em">${L('Tap “Ready” on your phone. The race starts when everyone is ready.', 'Tippt auf dem Handy auf „Bereit“. Wenn alle bereit sind, geht es los.')} <b>${k}/${s.length}</b></p>
+      <div class="row"><button type="button" class="go" data-act="sail">${L('Start now', 'Jetzt starten')}</button><button type="button" data-act="lobby">${L('Back to lobby', 'Zur Lobby')}</button></div></div><canvas id="plan"></canvas></div>`;
+    drawMap($('plan'), race, null);
+  } else {
+    const pod = phase === 'podium', list = standings();
+    el.innerHTML = `<h1>${pod ? L(`${TEAMS[list[0].boat].name} wins!`, `${TEAMS[list[0].boat].name} gewinnt!`) : `${L('After race', 'Nach Rennen')} ${round + 1}`}</h1>
+      <ol>${list.map((r, i) => `<li style="--team:${TEAMS[r.boat].color};--on:${TEAMS[r.boat].on}"><b>${i + 1}</b><span>${TEAMS[r.boat].name} · ${esc(crewNames(r.boat))}</span><span>+${r.last.points} (${r.last.time ? time(r.last.time) : '–'})</span><strong>${r.pts} ${r.pts === 1 ? L('point', 'Punkt') : L('points', 'Punkte')}</strong></li>`).join('')}</ol>
+      <div class="row">${pod ? `<button type="button" class="go" data-act="lobby">${L('Play again', 'Nochmal')}</button>` : `<button type="button" class="go" data-act="next">${L('Next race', 'Nächstes Rennen')}</button><span class="hint">${round === 0 ? L('Partners now swap jobs.', 'Partner tauschen jetzt die Aufgaben.') : L('You can swap jobs on your phone.', 'Ihr könnt am Handy die Aufgaben tauschen.')}</span>`}</div>`;
+  }
+}
+document.addEventListener('click', (e) => {
+  const act = e.target.closest('[data-act]')?.dataset.act, h = e.target.closest('[data-help]'), c = e.target.closest('[data-player]'), seat = e.target.closest('[data-boat]');
+  const plus = e.target.closest('[data-teams]'), gone = e.target.closest('[data-drop]');
+  if (plus) { autoTeams = false; setTeams(teams + +plus.dataset.teams); paint(); }
+  else if (gone) drop(gone.dataset.drop);
+  else if (act === 'start') startMatch(); else if (act === 'shuffle') shuffle(); else if (act === 'lobby' || act === 'sail') go(act); else if (act === 'next') next();
+  else if (act === 'keys') { if (players.has(KEYS)) players.delete(KEYS); else players.set(KEYS, { id: KEYS, name: L('Keyboard', 'Tastatur'), last: 0, input: freshInput(), seat: null });
+    fitTeams(); const k = players.get(KEYS); if (k) k.seat ??= freeSeat(); paint(); }
+  else if (h) { const i = +h.dataset.help; help[i] = help[i] === 'sailor' ? 'relaxed' : 'sailor'; paint(); }
+  else if (picked && (seat || e.target.closest('[data-pool]'))) { const p = players.get(picked); picked = null; if (p) sit(p, seat ? { boat: +seat.dataset.boat, role: seat.dataset.role } : null); }
+  else if (c) { picked = c.dataset.player; paint(); }
+  else if (picked) { picked = null; paint(); }
+});
+const dropOf = (e) => e.target.closest?.('[data-boat],[data-pool]');
+document.addEventListener('dragstart', (e) => { const c = e.target.closest?.('[data-player]'); if (c) { e.dataTransfer.setData('text/plain', c.dataset.player); e.dataTransfer.effectAllowed = 'move'; } });
+document.addEventListener('dragover', (e) => { const d = dropOf(e); if (d) { e.preventDefault(); d.classList.add('over'); } });
+document.addEventListener('dragleave', (e) => dropOf(e)?.classList.remove('over'));
+document.addEventListener('drop', (e) => { const d = dropOf(e), p = players.get(e.dataTransfer.getData('text/plain')); if (d && p) { e.preventDefault(); sit(p, d.dataset.boat ? { boat: +d.dataset.boat, role: d.dataset.role } : null); } });
+
+// ---------- main loop
+let before = 0, owed = 0;
+function advance(dt) {
+  owed = Math.min(owed + dt, .2);
+  readKeys(dt);
+  const c = controls(), moving = phase === 'sail' || phase === 'lobby';
+  while (owed >= STEP) { owed -= STEP; if (moving) race.step(STEP, c); else race.t += STEP; race.takeEvents().forEach(onEvent); }
+  view.update(dt);
+}
+view.renderer.setAnimationLoop((t) => {
+  const ms = t - before, dt = Math.min(ms / 1000, .1); before = t;
+  advance(dt); view.draw(ms < 500 ? ms : 0, phase !== 'sail');
+  if (phase === 'sail') { hud(t); if (results && t > results) finishRace(); }
+  if (phase === 'lobby' && race.over) go('lobby');
+});
+addEventListener('resize', () => phase === 'intro' && paint());
+go('lobby');
+navigator.wakeLock?.request('screen').catch(() => {});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); });
+window.tk = { get race() { return race; }, players, get phase() { return phase; }, get teams() { return teams; }, skip(s) { const c = controls(); for (let i = 0; i < s * 60 && !race.over; i++) race.step(STEP, c); race.takeEvents().forEach(onEvent); } }; // for tests

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TK Racing</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#173a66"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TK Racing">
+<link rel="icon" href="../icon.svg"><link rel="apple-touch-icon" href="../icon.png"><link rel="manifest" href="../manifest.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&display=swap">
+<link rel="stylesheet" href="play.css">
+<script src="../vendor/peerjs.min.js"></script>
+</head>
+<body data-screen="join">
+<form id="join">
+  <img src="../icon.svg" alt="" width="96" height="96"><h1>TK Racing</h1>
+  <label for="name" id="lname"></label><input id="name" maxlength="14" autocomplete="off" autocapitalize="words" required>
+  <label for="code" id="lcode"></label><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+  <button class="go" id="enter"></button>
+</form>
+<main id="wait"><p id="team"></p><h1 id="title"></h1><p id="how"></p><button class="go" id="ready" type="button"></button><button id="swap" type="button"></button><button class="mode" type="button"></button></main>
+<main id="helm">
+  <p class="top"></p>
+  <svg id="wheel" viewBox="-100 -100 200 200" aria-hidden="true"><g></g></svg>
+  <div class="pads"><button type="button" data-hold="steer" data-v="-1">◀</button><button type="button" data-hold="steer" data-v="1">▶</button></div>
+  <p class="hint"></p>
+</main>
+<main id="sail">
+  <p class="top"></p>
+  <div id="lean"><i></i></div>
+  <svg id="sheet" viewBox="-125 -122 250 244">
+    <g id="wind"><path d="M0-84-15-107-5-104V-121H5V-104L15-107Z"/></g>
+    <path id="arc" d="M-100 0A100 100 0 0 0 100 0"/><path id="best"/>
+    <path id="boat" d="M0-78Q34-20 24 62H-24Q-34-20 0-78Z"/>
+    <g id="boom"><path id="cloth" d="M0 0Q16 50 0 98"/><path id="spar" d="M0 0V98"/><circle id="knob" cy="98" r="15"/></g><circle id="mast" r="6"/>
+  </svg>
+  <div class="pads"><button type="button" data-hold="weight" data-v="-1">◀</button><button type="button" data-hold="weight" data-v="1">▶</button></div>
+  <p class="hint"></p>
+</main>
+<main id="shake"><h1></h1><div id="bar"><i></i></div><p></p></main>
+<p id="net" hidden></p>
+<script type="module" src="play.js"></script>
+</body>
+</html>

@@ -46,10 +46,13 @@ function sailMaterial(style, shared, color, emblem) {
         if(uEmblem<.5) m=.33-length(q);                                                    // sun
         else if(uEmblem<1.5) m=min(.34-length(q),length(q-vec2(.14,.1))-.27);              // moon
         else if(uEmblem<2.5) m=min(min(q.y+.3,.34-q.y),.42-abs(q.x)-(q.y+.3)*.62);        // mountain
+        else if(uEmblem<3.5){ float k=abs(q.y)*.55-.02; m=min(.105-abs(q.x+q.y*.3-.24*sign(q.y+.0)*smoothstep(.0,.05,abs(q.y))+ .16*sign(q.y)),.4-abs(q.y)); m=max(m,min(.05-abs(q.y),.24-abs(q.x))); } // lightning
+        else if(uEmblem<4.5){ float an=atan(q.x,q.y); m=.2+.13*abs(cos(an*2.5))-length(q); m=min(m,length(q)-.06); }      // blossom
+        else if(uEmblem<5.5){ float an=mod(atan(q.x,q.y)+.6283,1.2566)-.6283; m=.17-length(q)*cos(an)+ (.19*(1.-abs(an)/.6283)); } // star
         else m=-1.;
         float band=min(.32-vU.y+ .035*sin(vU.x*6.283),1.);
-        vec3 c=mix(uCloth,uColor,max(aa(m),uEmblem>2.5?1.:aa(band)));
-        if(uEmblem<2.5) c=mix(c,uCloth,aa(.012-abs(band-.045)));
+        vec3 c=mix(uCloth,uColor,max(aa(m),uEmblem>8.5?1.:aa(band)));
+        if(uEmblem<8.5) c=mix(c,uCloth,aa(.012-abs(band-.045)));
         float bt=abs(fract(vU.y*7.+vU.x*.35)-.5); c=mix(c,c*.72,aa(.022-(.5-bt))*.8);       // battens
         float sh=smoothstep(.62,.66,vU.x+.06*sin(vU.y*20.)); c*=mix(vec3(1.),mix(uShade,vec3(1.),.62),sh*(MODE==1?.6:.8));
         if(MODE==2) c=mix(c,c*vec3(1.12,1.02,.86),smoothstep(.8,.1,vU.x)*.6);
@@ -81,7 +84,7 @@ export function makeBoat(style, shared, color, emblem) {
 
   const boom = new THREE.Group(); boom.position.set(0, 2.1, -1.45); tilt.add(boom);
   add(tube(.1, 5.1), dark, [0, -.12, 2.55], boom, [Math.PI / 2, 0, 0]);
-  const main = sailMaterial(style, shared, color, emblem), jibMat = sailMaterial(style, shared, color, 3);
+  const main = sailMaterial(style, shared, color, emblem), jibMat = sailMaterial(style, shared, color, 9);
   boom.add(new THREE.Mesh(sailGeometry(MAST - 1.8, 4.9, 1.5, 1.0, .13), main));
   const jib = new THREE.Mesh(sailGeometry(11.5, 3.9, .15, .1, .16), jibMat);
   jib.position.set(0, 1.35, -6.4); jib.rotation.order = 'YXZ'; tilt.add(jib);
@@ -98,10 +101,17 @@ export function makeBoat(style, shared, color, emblem) {
   });
   return { root, tilt, boom, crew,
     // sheet: boom angle in radians; luff 0..1 makes the cloth flap; hike 0..1 leans the crew out
-    pose({ heel = 0, pitch = 0, sheet = .3, luff = 0, hike = .5 }) {
-      tilt.rotation.set(pitch, 0, -heel); boom.rotation.y = sheet; jib.rotation.set(-.38, sheet * .8 + .05, 0);
+    // side: +1 sails to the right, -1 to the left; weight: -1 crew on the left hull .. 1 on the right
+    pose({ heel = 0, pitch = 0, sheet = .3, luff = 0, hike = .5, side = 1, weight = -1 }) {
+      const flip = Math.abs(side) < .12 ? .12 * (Math.sign(side) || 1) : side;
+      tilt.rotation.set(pitch, 0, -heel); boom.rotation.y = sheet * side; jib.rotation.set(-.38, (sheet * .8 + .05) * side, 0);
+      boom.scale.x = jib.scale.x = flip;
       main.uniforms.uLuff.value = jibMat.uniforms.uLuff.value = luff;
-      crew.forEach((c, i) => { c.rotation.z = .15 + hike * (.55 + i * .15); });
+      crew.forEach((c, i) => {
+        const w = Math.max(-1, Math.min(1, weight * (i ? 1 : .9)));
+        c.position.x = w * (BEAM + .15); c.position.y = 1.1 - .15 * (1 - w * w); c.scale.x = w > 0 ? -1 : 1;
+        c.rotation.z = -w * (.15 + hike * (.55 + i * .15));
+      });
     } };
 }
 

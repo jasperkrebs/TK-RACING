@@ -21,23 +21,24 @@ function ringGrid(rings, spokes, r0, r1) {
   return g;
 }
 
-export function makeOcean(style, shared, waves) {
-  const boats = [0, 1, 2].map(() => new THREE.Vector4()); // x, z, heading, speed 0..1
+export function makeOcean(style, shared, waves, opts = {}) {
+  const gusts = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)); // x, z, radius, strength; the race fills these
+  const boats = Array.from({ length: opts.boats ?? 3 }, () => new THREE.Vector4()); // x, z, heading, speed 0..1
   const mat = new THREE.ShaderMaterial({
-    defines: { MODE: style.mode },
-    uniforms: { ...shared, uWaves: waves.uniform, uTotal: waves.total, uBoats: { value: boats },
+    defines: { MODE: style.mode, BOATS: boats.length, ...(opts.gusts && { GUSTS: 1 }) },
+    uniforms: { ...shared, uWaves: waves.uniform, uTotal: waves.total, uBoats: { value: boats }, uWakeLen: { value: opts.wake ?? 75 }, uGusts: { value: gusts },
       uC: { value: style.sea4.map(rgb) }, uSky: { value: rgb(style.sky[1]) }, uCenter: { value: new THREE.Vector2() },
       uTravel: { value: new THREE.Vector2(Math.cos(TRAVEL), Math.sin(TRAVEL)) } },
     vertexShader: `${WAVES_GLSL} uniform vec2 uCenter; varying vec2 vP; varying vec3 vW;
       void main(){ vP=position.xz+uCenter; float far=1.-smoothstep(350.,1100.,length(position.xz));
       vW=vec3(vP.x,0.,vP.y)+waveOffset(vP)*far; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     fragmentShader: `${COMMON} ${WAVES_GLSL}
-      uniform vec3 uC[4],uSky; uniform vec4 uBoats[3]; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
+      uniform vec3 uC[4],uSky; uniform vec4 uBoats[BOATS],uGusts[8]; uniform float uWakeLen; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
 
       float wake(vec2 p){ float f=0.;
-        for(int i=0;i<3;i++){ vec4 b=uBoats[i]; vec2 d=p-b.xy; float c=cos(b.z),s=sin(b.z);
-          vec2 l=vec2(c*d.x-s*d.y, s*d.x+c*d.y); float back=l.y+4.5; if(back<0.||back>75.) continue;
-          float hull=abs(abs(l.x)-2.1), fade=(1.-back/75.)*b.w;
+        for(int i=0;i<BOATS;i++){ vec4 b=uBoats[i]; vec2 d=p-b.xy; float c=cos(b.z),s=sin(b.z);
+          vec2 l=vec2(c*d.x-s*d.y, s*d.x+c*d.y); float back=l.y+4.5; if(back<0.||back>uWakeLen) continue;
+          float hull=abs(abs(l.x)-2.1), fade=(1.-back/uWakeLen)*b.w;
           f=max(f,(1.-smoothstep(.0,.55+back*.045,hull))*fade*1.25);
           f=max(f,(1.-smoothstep(0.,.35+back*.03,abs(abs(l.x)-2.4-back*.3)))*fade*.8); }
         return f; }
@@ -50,6 +51,9 @@ export function makeOcean(style, shared, waves) {
         float across=dot(vec2(-uTravel.y,uTravel.x),vP), along=dot(uTravel,vP);
         float warp=fbm(vP*.07+uTime*.02);
         float gust=smoothstep(.56,.72,fbm(vP*.014-uTravel*uTime*.09));
+      #ifdef GUSTS
+        gust=0.; for(int i=0;i<8;i++){ vec4 g=uGusts[i]; if(g.w>0.) gust=max(gust,g.w*(1.-smoothstep(.6,1.,length(vW.xz-g.xy)/g.z+(warp-.5)*.5))); }
+      #endif
         vec2 ce=cells(vP*.75+warp*2.,uTime*.7), cb=cells(vP*.2+warp,uTime*.4);
         float crest=h*1.15+(1.-wn.w)*.55;
         float wk=wake(vW.xz+(warp-.5)*1.2);
@@ -68,7 +72,10 @@ export function makeOcean(style, shared, waves) {
         col=mix(col,mix(uC[2],uC[3],.35),st*on*.95); col=mix(col,uC[1],inner*on*.8);
         float thin=abs(fract(along/3.4+warp*3.)-.5)*2.;
         col=mix(col,uC[0],(1.-smoothstep(.0,.1,thin-.02))*(1.-on)*near*.55);
-        col=mix(col,uC[0],gust*.35);
+        col=mix(col,uC[0]*.8,gust*.55);
+        // cat's paws: fine ripples running across the wind
+        float rp=abs(fract(along*1.1+noise(vP*vec2(.5,.5))*2.)-.5)*2.;
+        col=mix(col,uC[2],(1.-smoothstep(.1,.2+fwidth(along)*2.,rp))*gust*near*.7);
         col=mix(col,uInk,aa(foam+.075)*(1.-aa(foam))*near);
         vec3 fc=mix(uC[3],uC[2],aa(ce.x-.47)*aa(.16-foam)*near*.8);
         col=mix(col,fc,aa(foam));
@@ -113,7 +120,7 @@ export function makeOcean(style, shared, waves) {
   });
   const mesh = new THREE.Mesh(ringGrid(210, 300, .6, 2600), mat);
   mesh.frustumCulled = false;
-  return { mesh, boats, center: (x, z) => mat.uniforms.uCenter.value.set(x, z) };
+  return { mesh, boats, gusts, center: (x, z) => mat.uniforms.uCenter.value.set(x, z) };
 }
 
 // A single towering breaker: scenery here, a course hazard in the game.
