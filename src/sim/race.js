@@ -21,7 +21,23 @@ export function polar(twa) {
   }
   return POLAR.at(-1)[1];
 }
-export const bestSheet = (twa) => clamp((Math.abs(twa) - 42 * DEG) / (125 * DEG)); // 0 pulled in .. 1 let out
+
+// The sail is set as an angle: 0 = boom along the boat, 90 degrees = square across it.
+// Sweet spot by angle to the wind: close-hauled nearly in, wind from the side about half, from behind wide open.
+const BEST = [[0, 10], [42, 11], [60, 22], [90, 43], [120, 62], [150, 78], [180, 88]];
+export function bestBoom(twa) {
+  const d = Math.abs(twa) / DEG;
+  for (let i = 1; i < BEST.length; i++) if (d <= BEST[i][0]) { const [a, x] = BEST[i - 1], [b, y] = BEST[i]; return lerp(x, y, (d - a) / (b - a)) * DEG; }
+  return 88 * DEG;
+}
+export const bestSheet = (twa) => bestBoom(twa) / (PI / 2); // the same as 0..1, as the controls send it
+// How much of the wind a sail angle turns into drive, 0..1. Full in the sweet spot, fading smoothly to nothing:
+// let out too far the sail just streams in the wind, pulled in too far it only pushes sideways.
+export function sailPower(boom, twa, slack = 0) {
+  const best = bestBoom(twa), err = boom - best, off = Math.max(0, Math.abs(err) - slack);
+  const reach = err > 0 ? Math.max(20 * DEG, Math.abs(twa) - best) : Math.max(34 * DEG, best * .85);
+  return off >= reach - 1e-6 ? 0 : Math.cos(off / reach * PI / 2) ** 2;
+}
 
 export const emptyControls = () => ({
   helm: 'bot', sail: 'bot',        // 'human' or 'bot'
@@ -50,7 +66,7 @@ export class Race {
     this.boats = [0, 1, 2].map((i) => {
       const c = (i - 1) * 32, [x, z] = this.world(-46 - i * 16, c), h = this.upHeading - 90 * DEG;
       return { i, x, z, h, v: 3, heel: 0, heelV: 0, side: 1, sheet: .4, weight: 0, steer: 0, gate: 0, place: i + 1, finish: 0, time: null,
-        early: 0, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0,
+        early: 0, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0, boom: .5, swing: 1, drive: 0,
         lane: c, loiter: 1, tack: 1, wobble: random() * 9, topSpeed: 0, capsizes: 0, rel: PI / 2, waveRoll: 0, route: h, zigzag: false };
     });
     this.rank();
@@ -107,8 +123,15 @@ export class Race {
     b.human = ctl.helm === 'human' || ctl.sail === 'human';
     b.wind = this.windAt(b.x, b.z, b);
     let rel = wrap(this.windHeading - b.h);              // + : wind from the left
-    if (Math.abs(rel) > 5 * DEG && Math.abs(rel) < 174 * DEG) b.side = Math.sign(rel);
     const twa = Math.abs(rel);
+    if (twa > 4 * DEG && twa < 174 * DEG && Math.sign(rel) !== b.side) { // the wind takes the sail to the other side
+      b.side = Math.sign(rel);
+      if (twa > 110 * DEG && !b.capsized) { // with the wind behind, it slams across: a gybe
+        b.heelV += b.side * (b.wind / 8) ** 2 * (.3 + b.sheet * .7) * (sailor ? 1.3 : .8);
+        this.events.push({ type: 'gybe', boat: b.i });
+      }
+    }
+    b.swing += clamp(b.side - b.swing, -dt * 2.6, dt * 2.6);
     b.route = this.route(b);
 
     // --- helm
@@ -127,14 +150,15 @@ export class Race {
     const best = bestSheet(twa);
     const wish = ctl.sail === 'human' ? clamp(ctl.sheet) : clamp(best + Math.sin(this.t * .37 + b.wobble) * .05 + Math.max(0, Math.abs(b.heel) - .5) * .9);
     b.sheet += clamp(wish - b.sheet, -dt * 1.3, dt * 1.3);
-    let err = b.sheet - best;                            // - too tight, + too loose
-    b.trim = err;
-    if (!sailor) err *= .7;
-    const good = .15 + .85 * Math.exp(-((err / .33) ** 2));
-    b.luff = clamp(Math.max(err * 2 - .25, twa < NO_GO ? 1 - twa / NO_GO + .25 : 0), 0, 1);
+    b.trim = b.sheet - best;                             // - too tight, + too loose
+    const set = b.sheet * PI / 2;
+    b.boom = Math.min(set, Math.max(twa, 4 * DEG));      // it cannot be blown further than the wind points
+    const good = sailPower(set, twa, sailor ? 1 * DEG : 5 * DEG) * Math.abs(b.swing); // no push while it swings across
+    b.drive = twa < NO_GO - 6 * DEG ? 0 : good;
+    b.luff = clamp(Math.max(b.trim > 0 ? 1.15 - good * 1.6 : 0, twa < NO_GO ? 1 - twa / NO_GO + .25 : 0), 0, 1);
 
     // --- heel: wind pushes the top over, crew weight pulls it back
-    const power = clamp(1.05 - Math.max(0, err) * 1.9, .05, 1.1) * smooth(18 * DEG, 42 * DEG, twa);
+    const power = (b.trim > 0 ? good : 1 + .15 * (1 - good)) * smooth(18 * DEG, 42 * DEG, twa);
     const q = b.wind / 8;
     let push = .42 * q * q * Math.sin(Math.max(twa, 35 * DEG)) * power * (sailor ? 1 : .85);
     const lean = ctl.sail === 'human' ? clamp(ctl.weight, -1, 1) : clamp(-b.side * push / .36, -1, 1);

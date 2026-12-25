@@ -1,5 +1,5 @@
 import { makeView } from '../src/render/world.js';
-import { Race, emptyControls, clamp, wrap } from '../src/sim/race.js';
+import { Race, emptyControls, bestSheet, clamp, wrap } from '../src/sim/race.js';
 import { RACES } from '../src/sim/courses.js';
 import { hostRoom } from '../src/net/room.js';
 import { L, esc, TEAMS, ROLES, RACE_TEXT, HINTS, time, ordinal } from '../src/text.js';
@@ -73,7 +73,7 @@ setInterval(() => { // tell every phone what to show
     if (!p.conn?.open) continue;
     const b = p.seat && phase === 'sail' ? race.boats[p.seat.boat] : null;
     p.conn.send({ t: 's', phase, seat: p.seat, mate: matePlayer(p)?.name ?? null, ready: !!p.ready, round, look: RACES[round]?.id,
-      points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, trim: help[b.i] === 'sailor' ? null : b.trim, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel, sheet: b.sheet }) });
+      points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, rel: b.rel, side: b.side, best: help[b.i] === 'sailor' ? null : bestSheet(b.rel), drive: b.drive, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel }) });
   }
 }, 120);
 let awayKey = '';
@@ -134,13 +134,13 @@ function hint(b) {
   if (b.early > 0 && race.clock > 0) return 'early';
   if (Math.abs(b.rel) * DEG < 34 && b.v < 2.6) return 'irons';
   if (help[b.i] === 'sailor') return null;
-  return b.trim > .15 ? 'in' : b.trim < -.15 ? 'out' : 'ok';
+  return b.drive > .85 ? 'ok' : b.trim > 0 ? 'in' : 'out';
 }
 function onEvent(e) {
   if (e.type === 'capsize') view.splash(e.boat);
   if (phase !== 'sail') return;
   if (e.type === 'gun') sound.horn(); else if (e.type === 'gate' || e.type === 'started') sound.gate(); else if (e.type === 'finish') sound.win();
-  else if (e.type === 'capsize' || e.type === 'early') sound.oops(); else if (e.type === 'bump') sound.bump();
+  else if (e.type === 'capsize' || e.type === 'early') sound.oops(); else if (e.type === 'bump' || e.type === 'gybe') sound.bump();
   if (e.type === 'over') results = performance.now() + 3500;
 }
 
@@ -150,12 +150,15 @@ function buildHuds() {
   $('huds').innerHTML = TEAMS.map((t, i) => `<div class="hud" style="--team:${t.color};--on:${t.on}">
     <div class="place"><b></b><span>${esc(crewNames(i))}</span></div>
     <div class="next"><svg viewBox="0 0 60 60"><path d="M30 5 52 33 38 30 38 55 22 55 22 30 8 33Z"/></svg><span></span></div>
-    <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><g><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><path class="arrow" d="M50 47 38 25 46 28 46 6 54 6 54 28 62 25Z"/></g><path class="hull" d="M50 40Q60 58 56 78L44 78Q40 58 50 40Z"/></svg>
+    <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><g><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><path class="arrow" d="M50 27 39 11 47 13 47 -3 53 -3 53 13 61 11Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="sweet"/><path class="boom" d="M50 42V74"/></svg>
     <canvas class="map"></canvas><p class="say"><span></span><i></i></p>
     <div class="trim"><em style="font-style:normal"></em><b></b><div class="gauge"><i></i></div></div></div>`).join('');
   huds = [...$('huds').children].map((e) => { const q = (s) => e.querySelector(s);
-    return { place: q('.place b'), arrow: q('.next svg'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
+    return { place: q('.place b'), arrow: q('.next svg'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), boom: q('.boom'), sweet: q('.sweet'), map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
 }
+// slice around the best sail angle, seen from above with the bow up
+const wedge = (x, y, r, side, deg, half = 8) => { const p = (a) => `${x + side * Math.sin(a / DEG) * r} ${y + Math.cos(a / DEG) * r}`;
+  return `M${x} ${y}L${p(deg - half)}A${r} ${r} 0 0 ${side > 0 ? 0 : 1} ${p(deg + half)}Z`; };
 const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 let last10 = 99;
 function hud(t) {
@@ -169,11 +172,13 @@ function hud(t) {
       h.arrow.style.transform = `rotate(${-wrap(to - b.h) * DEG}deg)`;
       set(h.dist, (g.start ? L('Start line', 'Startlinie') : g.finish ? L('Finish', 'Ziel') : `${L('Gate', 'Tor')} ${b.gate}/${race.gates.length - 1}`) + ` · ${Math.round(Math.hypot(b.x - g.x, b.z - g.z) / 5) * 5} m`);
     }
-    set(h.kn, `${Math.round(b.v * 1.944)} kn`); h.gauge.hidden = sailor; h.mark.style.left = `${clamp(50 + b.trim * 80, 3, 97)}%`;
+    set(h.kn, `${Math.round(b.v * 1.944)} kn`); h.gauge.hidden = sailor; h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
+    h.boom.setAttribute('transform', `rotate(${-b.boom * b.swing * DEG} 50 42)`);
+    h.sweet.setAttribute('d', sailor ? '' : wedge(50, 42, 38, b.side, bestSheet(b.rel) * 90));
     const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : ['shake', 'leanL', 'leanR', 'off', 'early', 'irons'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
     h.say.hidden = !big; set(h.text, big); h.say.classList.toggle('calm', !!b.finish || big === HINTS.zigzag);
     h.bar.hidden = !b.capsized; h.bar.style.setProperty('--p', `${clamp(b.righting) * 100}%`);
-    set(h.trim, ['in', 'out', 'ok'].includes(hi) ? HINTS[hi] : b.shadow ? L('In wind shadow', 'Im Windschatten') : L('Sail', 'Segel'));
+    set(h.trim, ['in', 'out', 'ok'].includes(hi) ? HINTS[hi] : b.shadow ? L('In wind shadow', 'Im Windschatten') : L('Sail power', 'Segelkraft'));
   });
   if (t - (hud.map ?? 0) > 100) { hud.map = t; huds.forEach((h, i) => drawMap(h.map, race, i)); }
   const c = $('count'), left = Math.ceil(-race.clock);

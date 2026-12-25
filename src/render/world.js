@@ -33,7 +33,7 @@ export function makeView(canvas) {
       if (race.cfg.greatWave) { great = makeGreatWave(style, shared); const [x, z] = race.world(race.cfg.bounds[1] + 130, race.cfg.bounds[2] * .5);
         great.position.set(x, -1.6, z); great.rotation.y = race.upHeading + .06; scene.add(great); }
       world = { race, shared, scene, ocean, spray, wind, boats, trails, course, great,
-        look: race.boats.map((b) => ({ h: b.h, y: 0, pitch: 0, side: 1, roll: 0 })) };
+        look: race.boats.map((b) => ({ h: b.h, y: 0, pitch: 0 })) };
     },
     update(dt) {
       const { race, look: views } = world, t = race.t;
@@ -43,12 +43,12 @@ export function makeView(canvas) {
         const at = (a, c) => waves.height(b.x + f[0] * a + r[0] * c, b.z + f[1] * a + r[1] * c, t), bow = at(5, 0), stern = at(-4.5, 0);
         const y = (bow + stern + at(0, -2.2) + at(0, 2.2)) / 4;
         if (!s.ready) { s.y = y; s.ready = true; }
-        s.y += (y - s.y) * k * 1.0; s.pitch += (Math.atan2(bow - stern, 9.5) * .75 - s.pitch) * k; s.side += (b.side - s.side) * (1 - Math.exp(-dt * 5));
+        s.y += (y - s.y) * k * 1.0; s.pitch += (Math.atan2(bow - stern, 9.5) * .75 - s.pitch) * k;
         s.h ??= b.h; const turn = b.h - s.h; s.h += (turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI))) * (1 - Math.exp(-dt * 3.2));
         // on its side, the boat floats on one hull
         const over = Math.min(1, Math.max(0, (Math.abs(b.heel) - .5) / .9)), boat = world.boats[i];
         boat.root.position.set(b.x, s.y + .12 + Math.sin(Math.min(Math.abs(b.heel), 1.57)) * 1.3 * (1 - over * .55), b.z); boat.root.rotation.y = b.h;
-        boat.pose({ heel: b.heel + b.waveRoll * .35, pitch: s.pitch, sheet: .1 + b.sheet * 1.25, side: s.side, luff: b.capsized ? 0 : b.luff, weight: b.capsized ? 0 : b.weight, hike: Math.abs(b.weight) * .9 });
+        boat.pose({ heel: b.heel + b.waveRoll * .35, pitch: s.pitch, sheet: b.boom, side: b.swing, luff: b.capsized ? 0 : b.luff, weight: b.capsized ? 0 : b.weight, hike: Math.abs(b.weight) * .9 });
         world.ocean.boats[i].set(b.x, b.z, b.h, b.capsized ? 0 : Math.min(1, b.v / 6));
         if (!b.capsized && dt) for (const c of [-2.1, 2.1]) if (Math.random() < (b.v / 14) * (.3 + race.cfg.sea * .5)) {
           const x = b.x + f[0] * 4.6 + r[0] * c, z = b.z + f[1] * 4.6 + r[1] * c, q = Math.sign(c) * (1 + Math.random() * 2.4), p = b.v * (.4 + Math.random() * .3);

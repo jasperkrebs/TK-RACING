@@ -36,9 +36,9 @@ Things you read from the picture, not from numbers: dark patches on the water ar
 | | Helm | Sail master |
 |---|---|---|
 | Holds the phone | sideways, like a steering wheel | upright, in one hand |
-| Main control | turn the phone to steer | thumb slider: pull the sail in, let it out |
+| Main control | turn the phone to steer | drag the boom around the mast to set the sail's angle |
 | Second control | none, so anyone can do it | tilt left or right to shift the crew's weight |
-| Without tilt | two big buttons | slider plus two buttons |
+| Without tilt | two big buttons | same boom, plus two buttons to lean |
 | After a capsize | shake the phone | shake the phone |
 
 Partners swap jobs automatically after race 1 and can swap on their phone before any race.
@@ -48,7 +48,11 @@ Partners swap jobs automatically after race 1 and can swap on their phone before
 Believable to sailors, playable for everyone else.
 
 - **Direction:** no drive within about 40° of the wind, so you have to zigzag upwind. Fastest with the wind from the side.
-- **Sail:** each angle to the wind has a best sail position. The closer you are, the faster you go. The gauge shows it.
+- **Sail:** the sail is set as a real angle, 0° (along the boat) to 90° (square across).
+  - The sweet spot moves as the boat turns: about 11° close to the wind, 43° with wind from the side, 88° with wind from behind.
+  - Full speed there, gradually less beside it, and no push at all far off: too open and the sail only flaps, too closed and it only pushes sideways.
+  - The wind decides the side. When you tack or gybe, the boom swings across, gives no push meanwhile, and slams hard if the wind is behind you.
+  - Phone and TV show the sweet spot in green; *Sailor* hides it.
 - **Heel:** gusts and a tight sail tip the boat, crew weight and letting the sail out bring it back. A little heel is fast. Too much for more than about a second and you capsize.
 - **Waves:** they slow you going up and carry you going down. Rough seas also rock the boat.
 - **Wind shadow:** sailing close behind another boat's sail costs you wind.

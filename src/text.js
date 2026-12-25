@@ -17,16 +17,16 @@ export const RACE_TEXT = {
   storm: [L('The great wave', 'Die große Welle'), L('Strong wind, big sea, zigzag gates. Watch your balance!', 'Starker Wind, hohe See, Tore im Zickzack. Achtet aufs Gleichgewicht!')],
 };
 export const HINTS = {
-  leanL: L('Tipping! Lean LEFT or let the sail out', 'Ihr kippt! Nach LINKS lehnen oder Segel raus'),
-  leanR: L('Tipping! Lean RIGHT or let the sail out', 'Ihr kippt! Nach RECHTS lehnen oder Segel raus'),
+  leanL: L('Tipping! Lean LEFT or open the sail', 'Ihr kippt! Nach LINKS lehnen oder Segel öffnen'),
+  leanR: L('Tipping! Lean RIGHT or open the sail', 'Ihr kippt! Nach RECHTS lehnen oder Segel öffnen'),
   irons: L('Facing the wind: turn away from it', 'Bug im Wind: vom Wind wegdrehen'),
   off: L('Outside the course: turn back', 'Außerhalb der Strecke: umdrehen'),
   early: L('Too early! Slow for a moment', 'Frühstart! Kurz langsamer'),
   shake: L('Capsized! Shake your phones!', 'Gekentert! Handys schütteln!'),
   zigzag: L('Goal is upwind: zigzag to it', 'Ziel liegt im Wind: im Zickzack hin'),
-  in: L('Pull the sail in', 'Segel reinholen'),
-  out: L('Let the sail out', 'Segel rauslassen'),
-  ok: L('Sail is just right', 'Segel steht perfekt'),
+  in: L('Sail angle too wide', 'Segel zu weit offen'),
+  out: L('Open the sail wider', 'Segel weiter öffnen'),
+  ok: L('Perfect angle!', 'Perfekter Winkel!'),
 };
 export const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const ordinal = (n) => (de ? `${n}.` : ['1st', '2nd', '3rd'][n - 1]);

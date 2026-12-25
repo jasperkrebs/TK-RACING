@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Race, emptyControls, polar, bestSheet, wrap } from '../src/sim/race.js';
+import { Race, emptyControls, polar, bestSheet, sailPower, wrap } from '../src/sim/race.js';
 import { RACES } from '../src/sim/courses.js';
 
 const travel = Math.atan2(.94, .34), DEG = Math.PI / 180;
@@ -44,4 +44,21 @@ test('steering right turns right, and nobody gets stuck head to wind in relaxed 
   const h = r.boats[0].h; for (let k = 0; k < 30; k++) r.step(1 / 60, c); assert.ok(wrap(r.boats[0].h - h) < 0);
   r.boats[0].h = r.windHeading; r.boats[0].v = 0; c[0].steer = 0; for (let k = 0; k < 600; k++) r.step(1 / 60, c);
   assert.ok(r.boats[0].v > 2.5, `speed ${r.boats[0].v}`);
+});
+test('the sail has a sweet spot that moves with the wind, fades beside it and dies far off', () => {
+  const at = (boom, twa) => sailPower(boom * DEG, twa * DEG);
+  for (const [twa, boom] of [[45, 13], [90, 43], [180, 88]]) {
+    assert.ok(at(boom, twa) > .98); assert.ok(at(boom - 12, twa) < at(boom - 6, twa) && at(boom - 6, twa) < at(boom, twa));
+  }
+  assert.equal(at(60, 45), 0);                       // wide open towards the wind: only flaps
+  assert.equal(at(90, 90), 0);                       // streams with the wind
+  assert.equal(at(0, 180), 0);                       // pulled in with wind from behind: no push
+  assert.ok(at(43, 180) > .1 && at(43, 180) < .8);   // half open downwind: some push
+});
+test('a sail left alone after a turn loses its push, and the boom changes sides when tacking', () => {
+  const r = make(0), c = crew(), b = r.boats[0], go = (deg, secs) => { for (let k = 0; k < secs * 60; k++) { b.h = r.windHeading - deg * DEG; r.step(1 / 60, c); } };
+  c[0].sheet = bestSheet(45 * DEG); go(45, 6); const fast = b.v; assert.ok(b.drive > .95); assert.equal(b.swing, 1);
+  go(150, 8); assert.ok(b.drive < .1); assert.ok(b.v < fast);
+  c[0].sheet = bestSheet(150 * DEG); go(150, 8); assert.ok(b.drive > .95);
+  go(-45, .2); assert.ok(b.swing < 1); c[0].sheet = bestSheet(45 * DEG); go(-45, 5); assert.equal(b.swing, -1); assert.ok(b.drive > .95);
 });
