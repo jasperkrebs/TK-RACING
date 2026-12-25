@@ -98,10 +98,17 @@ export function makeBoat(style, shared, color, emblem) {
   });
   return { root, tilt, boom, crew,
     // sheet: boom angle in radians; luff 0..1 makes the cloth flap; hike 0..1 leans the crew out
-    pose({ heel = 0, pitch = 0, sheet = .3, luff = 0, hike = .5 }) {
-      tilt.rotation.set(pitch, 0, -heel); boom.rotation.y = sheet; jib.rotation.set(-.38, sheet * .8 + .05, 0);
+    // side: +1 sails to the right, -1 to the left; weight: -1 crew on the left hull .. 1 on the right
+    pose({ heel = 0, pitch = 0, sheet = .3, luff = 0, hike = .5, side = 1, weight = -1 }) {
+      const flip = Math.abs(side) < .12 ? .12 * (Math.sign(side) || 1) : side;
+      tilt.rotation.set(pitch, 0, -heel); boom.rotation.y = sheet * side; jib.rotation.set(-.38, (sheet * .8 + .05) * side, 0);
+      boom.scale.x = jib.scale.x = flip;
       main.uniforms.uLuff.value = jibMat.uniforms.uLuff.value = luff;
-      crew.forEach((c, i) => { c.rotation.z = .15 + hike * (.55 + i * .15); });
+      crew.forEach((c, i) => {
+        const w = Math.max(-1, Math.min(1, weight * (i ? 1 : .9)));
+        c.position.x = w * (BEAM + .15); c.position.y = 1.1 - .15 * (1 - w * w); c.scale.x = w > 0 ? -1 : 1;
+        c.rotation.z = -w * (.15 + hike * (.55 + i * .15));
+      });
     } };
 }
 

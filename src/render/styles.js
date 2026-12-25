@@ -22,3 +22,10 @@ export const STYLES = {
     teams: [['Vermilion', '#d9432b'], ['Ochre', '#eeb03c'], ['Pine', '#2f8a68']],
   },
 };
+
+// The woodblock look at three times of day, one per race.
+export const MOODS = {
+  morning: { ...STYLES.print, fog: '#ecd9bd', sky: ['#7f9fae', '#e3cdb2', '#f0c7a4'], sea4: ['#2a5a80', '#4a86a5', '#9fc0bd', '#f3ead2'], sun: '#dc6a45' },
+  afternoon: STYLES.print,
+  storm: { ...STYLES.print, fog: '#a9b0a4', fogDist: 400, sky: ['#23364f', '#6d808a', '#c2b893'], sea4: ['#0f2a4c', '#24547f', '#6f99a6', '#efe8d2'], land: '#2c4058', sun: '#a83a2c', sunK: .6 },
+};

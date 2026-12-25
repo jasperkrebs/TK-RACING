@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 export const WAVE_COUNT = 6;
-export const TRAVEL = Math.atan2(0.82, 0.57); // main direction the waves travel (xz angle)
+export const TRAVEL = Math.atan2(0.94, 0.34); // main direction the waves travel (xz angle)
 
 // angle offset, wavelength (m), amplitude (m) at sea state 1
 const SPEC = [

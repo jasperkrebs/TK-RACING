@@ -1,4 +1,24 @@
 <!DOCTYPE html>
-<html lang="en"><meta charset="utf-8"><title>TK Racing</title>
-<!-- Until there is a lobby, the site opens on the style study. -->
-<meta http-equiv="refresh" content="0; url=styles/"><a href="styles/">Open the style study</a></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TK Racing</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;display:grid;place-content:center;gap:16px;padding:24px;background:#173a66;color:#efe5c9;font:600 20px/1.4 Georgia,serif;text-align:center}
+img{width:120px;border-radius:24px;margin:auto}h1{margin:0;font-size:44px}
+a{display:block;padding:16px 28px;border-radius:99px;border:2px solid;color:inherit;text-decoration:none}a.go{background:#cf3f2a;border-color:#cf3f2a;color:#fff}
+</style>
+</head>
+<body>
+<img src="icon.svg" alt=""><h1>TK Racing</h1>
+<a class="go" id="tv" href="host/">Computer + TV: open the race</a>
+<a id="phone" href="play/">Phone: join a race</a>
+<script>
+if (/^de/i.test(navigator.language)) { tv.textContent = 'Computer + TV: Rennen öffnen'; phone.textContent = 'Handy: mitspielen'; }
+if (matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 600) location.replace('play/');
+</script>
+</body>
+</html>

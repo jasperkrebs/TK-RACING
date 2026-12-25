@@ -2,7 +2,15 @@
 
 Six people, three catamarans, one TV. The computer runs the race and the lobby. Phones are only controls.
 
-**Status:** the style references exist (`styles/`). The game itself is not built yet.
+**Status:** first playable version, in the Woodblock style: lobby, phone controls, three races, points, bots and basic sounds. Tested with six simulated phones; the test on real phones and the family Wi-Fi is next.
+
+**Test at home**
+
+1. On the computer: open the site, choose "Computer + TV", press F for full screen. Keep that tab in front.
+2. Each phone: scan the QR code, enter a name, tap Join and allow motion access.
+3. Assign seats, press "Start the match", hold the phones comfortably, tap Ready.
+
+Worth noting down: does everyone connect, does steering feel right, is anyone lost upwind, does the storm tip boats too often or too rarely?
 
 ## An evening with it
 
@@ -31,9 +39,9 @@ Things you read from the picture, not from numbers: dark patches on the water ar
 | Main control | turn the phone to steer | thumb slider: pull the sail in, let it out |
 | Second control | none, so anyone can do it | tilt left or right to shift the crew's weight |
 | Without tilt | two big buttons | slider plus two buttons |
-| Together | after a capsize both shake their phones to right the boat | |
+| After a capsize | shake the phone | shake the phone |
 
-Partners swap jobs after race 1 and choose for race 3.
+Partners swap jobs automatically after race 1 and can swap on their phone before any race.
 
 ## Sailing, simplified
 
@@ -48,11 +56,12 @@ Believable to sailors, playable for everyone else.
 
 ## Racing
 
-- **Flying start:** a 45 second countdown while everyone is already sailing. Crossing early costs a few seconds of slow sailing, so nobody has to turn back.
+- **Flying start:** a 40 to 60 second countdown while everyone is already sailing. Crossing early costs a few seconds of slow sailing, so nobody has to turn back.
+- **Arrow:** with *Relaxed* help it shows where to steer, including the zigzag upwind. With *Sailor* it points straight at the gate.
 - **Course limits:** as in televised catamaran racing. Leaving the area slows you until you return.
 - **Marks:** pass through each gate in order. The arrow always points to the next one.
 - **Contact:** boats bump and both lose speed. Real right-of-way rules can come later as an option.
-- **Finish:** 3, 2 and 1 points. On a tie, the better place in the last race wins. When the first two have finished, the last boat gets 60 seconds, so nobody waits long.
+- **Finish:** 3, 2 and 1 points. On a tie, the better place in the last race wins. The race ends 60 seconds after the second boat finishes, or 2 minutes after the first.
 
 | Race | Course | Wind | Sea |
 |---|---|---|---|
@@ -72,7 +81,7 @@ Each race should take 3 to 4 minutes.
 
 - **The computer decides everything.** Phones send only their inputs, about 30 times a second. There is a single race state, so screens cannot drift apart.
 - **Connection:** WebRTC between phone and computer. The room code is matched through PeerJS's free public server, which needs internet for joining. Game data then normally stays on the Wi-Fi.
-- **Dropouts:** a phone that locks or reloads rejoins its own seat. Until then the boat holds course with the sail eased.
+- **Dropouts:** a phone that locks or reloads rejoins its own seat. Until then the computer takes over that seat.
 - **Hosting:** GitHub Pages, plain JavaScript modules, no build step. Three.js is stored in the repo.
 - **Bots and keyboard:** any seat can be played by a bot or from the keyboard, so one person can test, and five can play.
 
@@ -82,8 +91,8 @@ host/               TV: lobby, race, results
 play/               phone: join, helm screen, sail screen
 src/net/            rooms, messages, reconnecting
 src/sim/            wind, boat physics, course, race rules (no graphics, testable)
-src/render/         sea, sky, boats, effects            <- started
-styles/             style references                    <- done
+src/render/         sea, sky, boats, gates, effects
+styles/             style references
 ```
 
 The sea uses one wave formula for both picture and physics, so boats float on exactly the water you see. That part already works.
@@ -93,17 +102,15 @@ The sea uses one wave formula for both picture and physics, so boats float on ex
 | Risk | What we do |
 |---|---|
 | Wi-Fi blocks direct connections (guest networks) | test on the real Wi-Fi in step 1; fall back to a small relay server |
-| The computer is too slow for three views | test the style page on the real computer now; lower the resolution or wave detail |
+| The computer is too slow for three views | the picture lowers its own resolution when frames take too long |
 | Tilt feels different between phones | "Hold it comfortably, tap to centre" before each race |
 | iPhone screen flips while steering | helm screen works in either orientation |
 | Two controls overwhelm someone | helm has one control only; Relaxed help level |
 
 ## Order of work
 
-1. **Connect:** lobby, team assignment and both phone screens, with live tilt shown on the TV. *Done when six real phones move six things.*
-2. **Sail:** one boat with wind, trim, heel and capsizing. *Done when it is fun without a race.*
-3. **Race:** three boats, start, marks, limits and finish, plus bots.
-4. **Match:** three races, points, job swap, podium.
-5. **Polish:** sound, music, help levels, tuning after a family test.
+1. **Now:** family test on real phones, then fix what gets in the way.
+2. **Tuning:** steering feel, wind strength, how hard the storm is, how fast the bots are.
+3. **Polish:** music, better sounds, a short practice sail for each job.
 
 Later: water cannon, more courses, right-of-way rules.

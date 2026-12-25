@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { COMMON, rgb } from './materials.js';
 
-export function makeSky(style, shared) {
+export function makeSky(style, shared, around = false) {
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: false, defines: { MODE: style.mode },
-    uniforms: { ...shared, uS: { value: style.sky.map(rgb) }, uLand: { value: rgb(style.land) }, uFoam: { value: rgb(style.sea4[3]) } },
+    side: THREE.BackSide, depthWrite: false, depthTest: false, defines: { MODE: style.mode, ...(around && { AROUND: 1 }) },
+    uniforms: { ...shared, uS: { value: style.sky.map(rgb) }, uLand: { value: rgb(style.land) }, uFoam: { value: rgb(style.sea4[3]) }, uSun: { value: rgb(style.sun ?? '#cf3f2a') }, uSunK: { value: style.sunK ?? .85 } },
     vertexShader: `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); }`,
-    fragmentShader: `${COMMON} uniform vec3 uS[3],uLand,uFoam; uniform float uTime; varying vec3 vD;
+    fragmentShader: `${COMMON} uniform vec3 uS[3],uLand,uFoam,uSun; uniform float uSunK; uniform float uTime; varying vec3 vD;
       float bars(vec2 p,float seed){ float f=0.;              // long rounded cloud bars
         for(int i=0;i<4;i++){ float k=float(i)+seed; vec2 c=vec2(mod(hash(vec2(k,3.))*3.+uTime*.004*(1.+hash(vec2(k,8.))),3.)-1.5,.09+hash(vec2(k,5.))*.42);
           float len=.12+hash(vec2(k,9.))*.28; vec2 q=abs(p-c)-vec2(len,.0); f=max(f,aa(.017-length(max(q,0.)))); } return f; }
@@ -28,10 +28,21 @@ export function makeSky(style, shared) {
         float g=.05*exp(-pow((a-.1)*5.,2.))+.075*exp(-pow((a+.02)*11.,2.))+.03*exp(-pow((a+.5)*5.,2.))+(noise(vec2(a*40.,1.))-.5)*.008;
         c=mix(c,mix(uLand,uLand*.78,aa(noise(vec2(a*30.,e*60.))-.55)),aa(g-e)*step(.012,g)); c=mix(c,vec3(.98,.93,.74),aa(.007-e)*step(.012,g));
       #else
-        float cl=bars(p,1.)*.8; c=mix(c,mix(uFoam,uS[2],.25),cl);
+        #ifdef AROUND
+        // downwind, opposite the mountain: a big red sun over open water, and clouds of its own
+        vec2 q=vec2(a-sign(a)*3.14159,e); float disc=aa(.115-length(q-vec2(0.,.17)));
+        c=mix(c,uSun,disc*uSunK);
+        float cl=max(bars(p,1.),bars(q,31.))*.8;
+        #else
+        float cl=bars(p,1.)*.8;
+        #endif
+        c=mix(c,mix(uFoam,uS[2],.25),cl);
         // the mountain: concave slopes, small flat top, ragged snow line
         float x=abs(a-(.03)); float H=.205*pow(max(0.,1.-max(x-.02,0.)/.42),2.3);
         float hill=.03*noise(vec2(a*9.,4.))+.018*noise(vec2(a*31.,2.));
+        #ifdef AROUND
+        hill=(.008+.03*noise(vec2(cos(a),sin(a))*4.+9.)+.012*noise(vec2(cos(a),sin(a))*16.+20.))*smoothstep(.35,.9,cos(a)*.8+.35*sin(a*2.)+.25);
+        #endif
         vec3 mc=mix(uFog,uLand,smoothstep(-.01,.17,e)); float snow=e-.125-.035*abs(fract(a*17.)-.5)*2.-.02*noise(vec2(a*60.,1.));
         mc=mix(mc,uFoam,aa(snow)); float edge=aa(H-e); c=mix(c,uInk,aa(H+.0022-e)*(1.-edge)*.7*step(.02,H)); c=mix(c,mc,edge);
         c=mix(c,mix(uFog,uLand,.45),aa(hill-e)); 
