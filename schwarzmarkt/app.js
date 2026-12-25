@@ -1,6 +1,7 @@
 // Handy (index.html) und Tisch (tisch.html). Der Tisch führt das Spiel und schickt nach jeder Aktion jedem seine Sicht.
 import { createGame, PRICE } from './game.js';
 import { openTable, joinTable, cleanCode } from './net.js';
+import { GOODS, EMBLEM, BACK, COIN, GAUGE, decorate } from './art.js';
 
 const board = document.body.classList.contains('table'), key = 'sm' + location.search;
 const ROLE = {
@@ -10,12 +11,6 @@ const ROLE = {
   'Händlerin': '+5 am Ende, wenn Gold, Seide und Gewürze in deinem Lager liegen.',
   Sammler: '+2 am Ende für jede Seide in deinem Lager.',
   Bankier: '+4 am Ende, einfach so.',
-};
-const ICON = {
-  Gold: '<path d="M14 18h20l6 20H8z" fill="#f2a93b"/><path d="M14 18h20l2 7H12z" fill="#ffd27a"/>',
-  Seide: '<path d="M10 12h26v24q-4 5-8 0t-9 0-9 0z" fill="#a23b6b"/><ellipse cx="23" cy="12" rx="13" ry="4.5" fill="#d873a0"/><path d="M17 20v13M25 20v13" stroke="#d873a0" stroke-width="2"/>',
-  'Gewürze': '<path d="M9 28h30q-2 13-15 13T9 28z" fill="#2f8f83"/><path d="M12 28q5-16 12-16t12 16z" fill="#b8432f"/><circle cx="21" cy="21" r="1.6" fill="#f6ead2"/><circle cx="27" cy="24" r="1.6" fill="#f6ead2"/>',
-  'Gerümpel': '<path d="M14 14h17l-2 26H16z" fill="#8c8292"/><path d="M12 14h21M31 18q8 1 6 8t-7 6" fill="none" stroke="#5d5463" stroke-width="3"/><path d="M20 14l3 9-4 5 4 12" fill="none" stroke="#2a1635" stroke-width="1.8"/>',
 };
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -111,14 +106,15 @@ function gong() {
 }
 
 const btn = (label, click, extra = '') => `<button type="button" onclick='${click}' ${extra}>${label}</button>`;
-const face = c => `<svg viewBox="0 0 48 48" aria-hidden="true">${ICON[c]}</svg><span>${c}</span>`;
-const clock = () => '<div class="clock"><i></i></div><p id="secs"></p>';
+const face = c => `${GOODS[c]}<span>${c}</span>`;
+const clock = () => `<div class="clock">${GAUGE}<p id="secs"></p></div>`;
 const coins = n => n + (Math.abs(n) === 1 ? ' Münze' : ' Münzen');
 
 function tick() {
-  const bar = document.querySelector('.clock i'); if (!bar) return;
+  const bar = document.querySelector('.needle'); if (!bar) return;
   const left = Math.max(0, until - Date.now()), text = left ? `Noch ${Math.ceil(left / 1000)} Sekunden zum Reden` : 'Zeit ist um. Bitte entscheiden!';
-  bar.style.transform = `scaleX(${left / 30000})`;
+  bar.style.transform = `rotate(${120 - left / 125}deg)`;
+  bar.closest('.clock').classList.toggle('over', !left);
   if ($('secs').textContent !== text) $('secs').textContent = text;
   if (!left && !rang) { rang = true; if (board) gong(); }
 }
@@ -132,7 +128,7 @@ function result() {
   const names = win.length > 1 ? win.slice(0, -1).join(', ') + ' und ' + win.at(-1) : win[0];
   return `<h2>${win.length > 1 ? `Geteilter Sieg: ${names}` : `${names} gewinnt!`}</h2>`
     + '<table><tr><th>Platz und Name<th>Münzen<th>Lager<th>Bonus<th>Gesamt</tr>' + S.ranking.map(r =>
-      `<tr class="${r.place === 1 ? 'now' : ''}"><td>${r.place}. ${r.name}<small>${r.role}</small><td>${r.coins}<td>${r.stock}<td>${r.bonus}<td><b>${r.total}</b>`).join('') + '</table>'
+      `<tr class="${r.place === 1 ? 'now' : ''}"><td><span class="emblem">${EMBLEM[r.role]}</span>${r.place}. ${r.name}<small>${r.role}</small><td>${r.coins}<td>${r.stock}<td>${r.bonus}<td><b>${r.total}</b>`).join('') + '</table>'
     + (S.ranking.some((r, i, a) => a[i + 1]?.total === r.total) ? '<p><small>Bei gleicher Punktzahl zählt, wer mehr Gold im Lager hat.</small></p>' : '');
 }
 const rules = () => `<details ${$('rules')?.open ? 'open' : ''} id="rules"><summary>Regeln und Werte</summary><ul>
@@ -152,18 +148,18 @@ function table() {
       join = `<div class="qr">${q.createSvgTag({ cellSize: 4, margin: 0, scalable: true })}</div><p>Oder von Hand: Seite öffnen, Code <b class="url">${code}</b></p>`;
     }
     const missing = S.size - S.players.length;
-    return `<div class="board"><section><h2>Mit dem Handy scannen</h2>${join}</section><section><h2>${S.players.length} von ${S.size} dabei</h2><table>`
+    return `<div class="board"><section><h2>Mit dem Handy scannen</h2>${join}</section><section><div class="plate"><h2>${S.players.length} von ${S.size} dabei</h2><table>`
       + S.players.map((p, i) => `<tr><td>${p.name}<td>${btn('Entfernen', `kick(${i})`, 'class="quiet"')}`).join('')
-      + `</table><div class="controls">${btn(missing ? `Es ${missing === 1 ? 'fehlt' : 'fehlen'} noch ${missing}` : 'Spiel starten', 'begin()', missing ? 'disabled' : 'class="go"')}${reset}<a href="../">Anderes Spiel</a></div></section></div>`;
+      + `</table></div><div class="controls">${btn(missing ? `Es ${missing === 1 ? 'fehlt' : 'fehlen'} noch ${missing}` : 'Spiel starten', 'begin()', missing ? 'disabled' : 'class="go"')}${reset}<a href="../">Anderes Spiel</a></div></section></div>`;
   }
-  if (S.phase === 'end') return `<p class="news">${S.news}</p>${result()}<div class="controls">${btn('Neues Spiel, gleiche Leute', 'begin()', 'class="go"')}${reset}</div>`;
+  if (S.phase === 'end') return `<p class="news">${S.news}</p><div class="plate final">${result()}</div><div class="controls">${btn('Neues Spiel, gleiche Leute', 'begin()', 'class="go"')}${reset}</div>`;
   const o = S.offer, l = S.last; let stage;
-  if (o) stage = `<div class="show"><span class="card back"></span><div><h2>${S.players[o.seller].name} bietet ${S.players[o.buyer].name} <em>${o.claim}</em> an</h2><p>Preis: ${coins(o.price)}. Glaubt ihr das?</p></div></div>${clock()}`;
+  if (o) stage = `<div class="show"><span class="card back">${BACK}</span><div><h2>${S.players[o.seller].name} bietet ${S.players[o.buyer].name} <em>${o.claim}</em> an</h2><p>Preis: ${coins(o.price)}. Glaubt ihr das?</p></div></div>${clock()}`;
   else {
-    stage = l ? `<div class="show"><span class="card flip ${l.buy ? 'back' : ''}">${l.buy ? '' : face(l.card)}</span><div><p class="verdict ${l.buy ? '' : l.truth ? 'true' : 'lie'}">${l.buy ? 'Gekauft' : l.truth ? 'Das war die Wahrheit' : 'Gelogen!'}</p><p>${S.news}</p></div></div>` : `<p class="news">${S.news}</p>`;
+    stage = l ? `<div class="show"><span class="card flip ${l.buy ? 'back' : ''}">${l.buy ? BACK : face(l.card)}</span><div><p class="verdict ${l.buy ? '' : l.truth ? 'true' : 'lie'}">${l.buy ? 'Gekauft' : l.truth ? 'Das war die Wahrheit' : 'Gelogen!'}</p><p>${S.news}</p></div></div>` : `<p class="news">${S.news}</p>`;
     stage += `<h2 style="margin-top:1em"><em>${S.players[S.turn].name}</em> ist dran</h2>`;
   }
-  return `<div class="board"><section class="stage">${stage}</section><section>${scores()}<div class="controls">${reset}</div></section></div>`;
+  return `<div class="board"><section class="stage">${stage}</section><section><div class="plate">${scores()}</div><div class="controls">${reset}</div></section></div>`;
 }
 
 function phone() {
@@ -174,9 +170,9 @@ function phone() {
   if (S.phase === 'lobby') return `<h2>Du bist dabei, ${S.players[m.i].name}.</h2><p>${S.players.length} von ${S.size} sind da. Das Spiel startet am Laptop.</p><p>${S.players.map(p => p.name).join(', ')}</p>` + rules();
 
   const mine = S.turn === m.i && !o, name = i => S.players[i].name;
-  let h = `<div class="me"><div><b class="coins">${S.players[m.i].coins}</b>Münzen</div><p><b>${m.role}${m.used ? ' (verbraucht)' : ''}</b>${ROLE[m.role]}</p></div>`;
-  if (o && o.buyer === m.i) h += `<div class="call"><h2>${name(o.seller)} bietet dir „${o.claim}“ an</h2>${clock()}<div class="row">${btn(`Kaufen<small>für ${coins(o.price)}</small>`, 'send({type:"decide",buy:true})', 'class="go"')}${btn(`Lüge!<small>Strafe: ${o.price}</small>`, 'send({type:"decide",buy:false})', 'class="no"')}</div></div>`;
-  else if (o) h += `<div class="call"><h2>${o.seller === m.i ? 'Du bietest' : name(o.seller) + ' bietet'} ${name(o.buyer)} „${o.claim}“ an</h2>${clock()}</div>`;
+  let h = `<div class="me plate"><div class="purse">${COIN}<b class="coins">${S.players[m.i].coins}</b><small>Münzen</small></div><p><b>${m.role}${m.used ? ' (verbraucht)' : ''}</b>${ROLE[m.role]}</p><span class="emblem">${EMBLEM[m.role]}</span></div>`;
+  if (o && o.buyer === m.i) h += `<div class="call plate"><h2>${name(o.seller)} bietet dir „${o.claim}“ an</h2>${clock()}<div class="row">${btn(`Kaufen<small>für ${coins(o.price)}</small>`, 'send({type:"decide",buy:true})', 'class="go"')}${btn(`Lüge!<small>Strafe: ${o.price}</small>`, 'send({type:"decide",buy:false})', 'class="no"')}</div></div>`;
+  else if (o) h += `<div class="call plate"><h2>${o.seller === m.i ? 'Du bietest' : name(o.seller) + ' bietet'} ${name(o.buyer)} „${o.claim}“ an</h2>${clock()}</div>`;
   else h += `<p class="news">${S.news}</p>` + (mine ? '' : `<h2>${name(S.turn)} ist dran</h2>`);
   if (o && m.role === 'Zöllner' && !m.used && o.seller !== m.i) h += btn('Karte heimlich ansehen', 'send({type:"peek"})', 'class="wide"');
   if (m.got) h += `<p class="news">${m.got.card === m.got.claim ? 'Ehrlicher Handel' : 'Geschwindelt'}: Du hast <b>${m.got.card}</b> bekommen.</p>`;
@@ -188,7 +184,7 @@ function phone() {
     h += '<h2>Ich biete es an</h2><div class="pick">' + S.players.map((p, i) => i === m.i ? '' : btn(p.name + (m.lastBuyer === i ? '<small>war gerade</small>' : ''), `pick("buyer",${i})`, (sel.buyer === i ? 'class="on" ' : '') + (m.lastBuyer === i && S.size > 2 ? 'disabled' : ''))).join('') + '</div>';
     h += '<p>' + btn('Anbieten', 'offer()', `class="go wide" ${sel.card != null && sel.claim && sel.buyer != null ? '' : 'disabled'}`) + '</p>';
   }
-  return h + `<h2>Dein Lager</h2><p>${m.stock.join(', ') || 'noch leer'}</p>` + scores() + rules();
+  return h + `<h2>Dein Lager</h2>${m.stock.length ? `<div class="hand stock">${m.stock.map(c => `<span class="card">${face(c)}</span>`).join('')}</div>` : '<p>noch leer</p>'}` + scores() + rules();
 }
 
 function render() {
@@ -204,4 +200,5 @@ function render() {
 }
 // Die Knöpfe im HTML rufen diese Funktionen auf
 Object.assign(window, { $, send, pick, offer, begin, kick, sure, enter });
+decorate();
 if (board) hostGame(); else if (code.length === 4) joinGame(); else codeForm();

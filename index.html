@@ -6,16 +6,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
 <style>
+@font-face{font-family:Fell;src:url(schwarzmarkt/fonts/fell-sc.woff2) format("woff2");font-display:swap}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;align-content:center;gap:28px;padding:24px;background:#efe5c9;color:#1b2540;font:600 19px/1.4 Georgia,serif;text-align:center}
 h1{margin:0;font-size:clamp(30px,5vw,52px)}
 main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;width:min(100%,920px);margin:auto}
 section{display:grid;gap:14px;align-content:start;justify-items:center;padding:32px 24px;border-radius:20px;color:#f6ead2;background:#173a66}
-section.cards{background:#2a1635}
-section svg,section img{width:120px;height:120px;border-radius:24px}
+section.cards{position:relative;isolation:isolate;overflow:hidden;color:#ead9b5;border:3px solid #d5a24d;padding:29px 21px;background:radial-gradient(circle at 50% 25%,#34504c,#16201f 75%)}
+.cards h2{font:400 38px/1.05 Fell,Georgia,serif;color:#f6dc98}
+.works{position:absolute;z-index:-1;right:-130px;bottom:-140px;width:310px;height:310px;opacity:.28}
+.turn{animation:turn linear infinite}@keyframes turn{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.turn{animation:none}}
+#cards{display:flex;justify-content:center;height:120px}#cards div{width:78px;height:108px;margin:6px -9px;padding:12px 6px;border-radius:8px;border:2px solid #6b4520;background:radial-gradient(circle,#f8edcf 30%,#e2cb98 85%,#c9a868);box-shadow:0 4px 9px #0009;display:grid;place-items:center}
+#cards div:first-child{transform:rotate(-10deg)}#cards div:last-child{transform:rotate(10deg)}#cards svg{width:100%;height:auto;border-radius:0}
+section img{width:120px;height:120px;border-radius:24px}
 h2{margin:0;font-size:32px}p{margin:0;font-weight:400}
 a{color:inherit}a.go{display:block;width:100%;padding:16px;border-radius:99px;background:#cf3f2a;color:#fff;text-decoration:none;font-size:21px}
-.cards a.go{background:#f2a93b;color:#2a1635}
+.cards a.go{background:linear-gradient(#f9e3a6,#d9a94f 45%,#b77f34);color:#2a1a10;border-radius:9px;font:400 25px/1.2 Fell,Georgia,serif}
 a:focus-visible{outline:3px solid #7fd6c8;outline-offset:3px}
 .other{padding:8px;font-size:16px;font-weight:400}
 </style>
@@ -29,7 +35,7 @@ a:focus-visible{outline:3px solid #7fd6c8;outline-offset:3px}
     <a data-tv href="host/"></a><a data-phone href="play/"></a>
   </section>
   <section class="cards">
-    <svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" fill="#3d2350"/><g transform="rotate(-12 60 60)"><rect x="24" y="27" width="46" height="66" rx="5" fill="#8f5aa8" stroke="#f6ead2" stroke-width="3"/></g><g transform="rotate(9 60 60)"><rect x="50" y="26" width="46" height="66" rx="5" fill="#f6ead2"/><path d="M63 50h20l6 20H57z" fill="#f2a93b"/><path d="M63 50h20l2 7H61z" fill="#ffd27a"/></g></svg>
+    <div id="cards" aria-hidden="true"></div>
     <h2>Schwarzmarkt</h2>
     <p data-de="Handeln und Lügen. Das Handy zeigt deine Karten.">Trade and bluff. Your phone holds your cards.</p>
     <a data-tv href="schwarzmarkt/tisch.html"></a><a data-phone href="schwarzmarkt/"></a>
@@ -41,6 +47,12 @@ const phone = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, s
 if (de) { document.documentElement.lang = 'de'; document.title = 'Familienspiele'; all('[data-de]').forEach((e) => { e.textContent = e.dataset.de; }); }
 all('[data-tv]').forEach((a) => { a.className = phone ? 'other' : 'go'; a.textContent = phone ? (de ? 'Dieses Gerät ist der große Bildschirm' : 'This device is the big screen') : (de ? 'Spiel öffnen' : 'Open the game'); });
 all('[data-phone]').forEach((a) => { a.className = phone ? 'go' : 'other'; a.textContent = phone ? (de ? 'Mitspielen' : 'Join in') : (de ? 'Als Handy mitspielen' : 'Join as a phone'); if (phone) a.parentNode.insertBefore(a, a.previousElementSibling); });
+</script>
+<script type="module">
+import { GOODS, decorate } from './schwarzmarkt/art.js';
+decorate();
+document.querySelector('.cards').append(document.querySelector('.works'));
+document.getElementById('cards').innerHTML = ['Gewürze', 'Gold', 'Seide'].map((c) => `<div>${GOODS[c]}</div>`).join('');
 </script>
 </body>
 </html>

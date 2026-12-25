@@ -38,4 +38,6 @@ Es gewinnt, wer aus Münzen, Lager und Bonus am meisten hat. Bei Gleichstand zä
 
 ## Für Entwickler
 
-`game.js` sind die Regeln, `net.js` die Verbindung, `app.js` Handy (`index.html`) und Tisch (`tisch.html`). Vom Segelspiel werden nur `vendor/peerjs.min.js` und `vendor/qrcode.js` mitbenutzt. Tests: `npm test` im Hauptordner. Andere Personenzahl: `tisch.html?spieler=4` (2 bis 7).
+Schrift: IM Fell English SC (`fonts/`, Lizenz liegt bei).
+
+`game.js` sind die Regeln, `net.js` die Verbindung, `art.js` alle Zeichnungen, `app.js` Handy (`index.html`) und Tisch (`tisch.html`). Vom Segelspiel werden nur `vendor/peerjs.min.js` und `vendor/qrcode.js` mitbenutzt. Tests: `npm test` im Hauptordner. Andere Personenzahl: `tisch.html?spieler=4` (2 bis 7).
