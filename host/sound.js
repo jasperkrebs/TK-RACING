@@ -33,11 +33,11 @@ export const sound = {
     }
     list.forEach((b, i) => {
       const v = voices[i], to = (p, x, t = .12) => p.setTargetAtTime(x, now, t), k = Math.min(1, b.speed / 20);
-      to(v.water.gain, (.05 + k * .5) * vol * (1 - b.foil * .45)); to(v.low.frequency, 260 + k * 1500);
-      to(v.rush.gain, Math.min(1.6, b.turn * k * 3 + k * k * .5 + (b.gust ? .55 : 0)) * vol, .12);
+      to(v.water.gain, (.05 + k * .5) * vol * (1 - Math.min(1, b.foil) * .86)); // in the air the water falls silent to(v.low.frequency, 260 + k * 1500);
+      to(v.rush.gain, Math.min(1.6, b.turn * k * 3 + k * k * .5 * (1 - Math.min(1, b.foil) * .7) + (b.gust ? .55 : 0) + (b.edge > .2 ? b.edge * 1.3 : 0)) * vol, .12);
       to(v.flap.gain, b.flap * 2.2 * vol, .06); to(v.fan.frequency, 6 + b.flap * 5 + b.wind * .2);
       to(v.hum.gain, Math.pow(Math.max(0, (b.drive - .4) / .6), 2) * (.14 + k * .14) * vol, .12); for (const o of v.tuned) to(o.detune, -350 * (1 - Math.min(1, b.drive)), .08); // the hum rises to its note as the sail finds its angle
-      to(v.foil.gain, b.foil * (.012 + k * .03) * vol, .3); to(v.whistle.frequency, 420 + b.speed * 24, .2);
+      to(v.foil.gain, b.foil * (.02 + k * .045) * vol, .3); to(v.whistle.frequency, 420 + b.speed * 24, .2);
       const sweet = b.drive > .9; // the moment the wind catches the sail
       if (sweet && !v.sweet && now - v.last > 3 && b.speed > 2) { v.last = now; this.tone(CHORD[i], .5, 'sine', .16); this.tone(CHORD[i] * 1.5, .7, 'sine', .14, .09); this.tone(CHORD[i] * 2, 1, 'sine', .12, .18); }
       if (b.drive < .7) v.sweet = false; else if (sweet) v.sweet = true;
@@ -70,6 +70,7 @@ export const sound = {
   beep(high) { this.tone(high ? 988 : 740, high ? .35 : .14, 'square', .12); },
   horn() { for (const f of [220, 277, 330]) this.tone(f, 1.3, 'sawtooth', .12); },
   gate(flying) { this.tone(587, .18); this.tone(880, .3, 'triangle', .3, .12); if (flying) { this.tone(1175, .45, 'triangle', .24, .22); this.whoosh(.8, 1); } },
+  takeoff(i, n) { this.whoosh(1.5, 1); [CHORD[i], CHORD[i] * 1.5, CHORD[i] * 2].forEach((f, k) => this.tone(f, 1.1, 'sine', .1, .12 + k * .16, 1.02)); }, // the hull lets go of the water
   clean() { this.tone(659, .2, 'triangle', .26); this.tone(988, .4, 'triangle', .26, .09); this.whoosh(.7, 1); },
   oops() { this.tone(300, .5, 'triangle', .35, 0, .4); },
   bump() { this.tone(110, .18, 'square', .15, 0, .5); },

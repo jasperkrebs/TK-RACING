@@ -65,6 +65,8 @@ Believable to sailors, playable for everyone else.
 - **Weather helm:** a heeled boat pulls towards the wind (strong in *Sailor*).
 - **Foils:** the boat rises bit by bit from about 13 knots, up to 50% faster at full height, and sinks slowly. Sharp turns cost height, wide ones hardly any. Passing a gate in the air gives a short boost.
 - **In irons:** a boat that stops with its bow in the wind is pushed backwards after a good second, up to about 6 knots. A brisk tack is through before that. Steering away gets it going again.
+- **Flying:** in the air the boat floats like on a soft spring: it swings above its height, bobs, banks into turns, and the water falls silent. High and fast is also the edge: leaning over far or a hard rudder makes the foils hiss, and after about a second they let go. The boat crashes down, loses speed and is knocked sideways.
+- **Gust blow:** a gust hits the boat with a knock, harder the stronger the wind. In a storm that capsizes good crews too; in light wind it is hardly felt.
 - **Angles:** straight downwind is slow; gybing at about 140° gets there faster. Upwind about 45–50°.
 - **Gusts:** dark patches with white streaks, also on the map, with 1.4 times the wind. They drift downwind; sail through them for speed, and expect the push.
 - **Front sail:** the sail master sets it (2 s) with the wind from behind for a big push. Rolling it in takes 5 s, and towards the wind it only brakes.

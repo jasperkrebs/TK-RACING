@@ -239,3 +239,15 @@ test('a wide turn that stays on the foils is a clean one and gives a push, yanki
   const wide = turn(.5); assert.equal(wide.clean, 1); assert.ok(wide.boost > 0); assert.equal(turn(1).clean, 0);
   assert.equal(turn(.9, 50, -1).clean, 1, 'a brisk tack'); assert.equal(turn(.35, 50, -1).clean, 0, 'a slow tack');
 });
+test('in the air the boat floats: it swings above its height and settles, and a gust hits with a blow', () => {
+  const { b, race, c } = hold(1, 100, { sail: 'bot' }, 30); assert.ok(b.foil > .8); b.foil = .5; b.fv = 0; let top = 0;
+  for (let k = 0; k < 480; k++) { b.h = race.windHeading - 100 * DEG; race.step(1 / 60, [c]); top = Math.max(top, b.foil); }
+  assert.ok(top > b.foil + .03 && top <= 1.14, `${top} then ${b.foil}`);
+  const r = hold(1, 100, { sail: 'bot' }, 20), lean = r.b.side * r.b.heel; r.race.gusts = [{ x: r.b.x, z: r.b.z, r: 400, k: .4, age: 5, life: 99 }]; r.race.clock = 5; let far = lean;
+  for (let k = 0; k < 90; k++) { r.b.h = r.race.windHeading - 100 * DEG; r.race.step(1 / 60, [r.c]); far = Math.max(far, r.b.side * r.b.heel); }
+  assert.ok(far > lean + 4 * DEG, `${far / DEG} ${lean / DEG}`);
+});
+test('flying high while leaning over makes the foils let go, but not at once, and levelling out in time saves it', () => {
+  const fly = (secs) => { const { b, race, c } = hold(2, 110, { sail: 'bot' }, 30); let at = null; for (let k = 0; k < 360; k++) { b.h = race.windHeading - 110 * DEG; b.foil = b.crash ? b.foil : 1; b.v = 21; if (k < secs * 60 && !b.crash) { b.heel = .6 * b.side; b.heelV = 0; } race.step(1 / 60, [c]); if (at === null && race.takeEvents().some((e) => e.type === 'crash')) at = k / 60; } return at; };
+  const at = fly(6); assert.ok(at > .8 && at < 3, `after ${at} s`); assert.equal(fly(.6), null);
+});

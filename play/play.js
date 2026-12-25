@@ -99,10 +99,11 @@ const HOW = {
 $('wheel').firstElementChild.innerHTML = Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${i * 45})"><path d="M-4 0H4V-88H-4Z"/><rect x="-7" y="-98" width="14" height="30" rx="7"/></g>`).join('') + '<circle r="62" fill="none" stroke="currentColor" stroke-width="15"/><circle r="17"/><path d="M-6-62H6V-46H-6Z" fill="#cf3f2a"/>';
 $('wheel').style.fill = 'currentColor';
 
-let lastSeat = '', buzzed = null, caught = false, cleans = null;
+let lastSeat = '', buzzed = null, caught = false, cleans = null, crashes = null, edge = false;
 function live(d) { // the boat right now, 30 times a second
   if (document.body.dataset.screen === 'sail') { if (d.caught && !caught) nudge(35); caught = d.caught || (caught && d.drive > .7); }
   if (d.cleans > (cleans ?? d.cleans)) nudge(60); cleans = d.cleans;
+  if (d.crashes > (crashes ?? d.crashes)) nudge(200, 'bad'); else if (d.edge && !edge) nudge([25, 40, 25], 'bad'); crashes = d.crashes; edge = d.edge; // the foils hiss: ease off
   Object.assign(boat, { rel: d.rel, side: d.side, heel: d.heel, level: d.level, front: d.front, drive: Math.max(0, Math.min(1, d.drive)), luff: Math.min(1, d.luff) });
 }
 function render() {

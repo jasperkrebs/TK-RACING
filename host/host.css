@@ -43,7 +43,7 @@ button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
 .tag.left{left:0;top:43%;transform:none;border-left:0;border-radius:0 .6em .6em 0}.tag.right{right:0;top:43%;transform:none;border-right:0;border-radius:.6em 0 0 .6em}
 .tag.after{background:#e8a184;color:var(--ink);font-size:.85em;border-width:2px}
 .boost{position:absolute;left:calc(1*var(--u));bottom:calc(6*var(--u) + 1.2em);display:flex;flex-direction:column;gap:.3em;align-items:flex-start;font-size:.85em}
-.boost span{background:#14243d99;color:#efe5c9aa;border-radius:99px;padding:.1em .8em}.boost span:nth-child(2){background:linear-gradient(90deg,#3d7a5c var(--lift,0%),#14243d99 var(--lift,0%));color:#fff}.boost .gust{background:#e0a030;color:var(--ink);font-weight:800;font-size:1.4em}.boost .on{background:#3d7a5c;color:#fff}.boost .bad{background:var(--red);color:#fff}
+.boost span{background:#14243d99;color:#efe5c9aa;border-radius:99px;padding:.1em .8em}.boost span:nth-child(2){background:linear-gradient(90deg,#3d7a5c var(--lift,0%),#14243d99 var(--lift,0%));color:#fff}.boost span.edge{background:var(--red);color:#fff;animation:edge .18s infinite alternate}@keyframes edge{to{transform:translateX(3px)}}.boost .gust{background:#e0a030;color:var(--ink);font-weight:800;font-size:1.4em}.boost .on{background:#3d7a5c;color:#fff}.boost .bad{background:var(--red);color:#fff}
 .trim b{font-size:1.5em;line-height:1}
 #panel{position:fixed;z-index:4;background:var(--paper)}
 body[data-phase=sail] #panel,body[data-phase=sail] #boats{display:none}
