@@ -50,6 +50,15 @@ export const sound = {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.3, t + len * .4); g.gain.linearRampToValueAtTime(0, t + len);
     noise.connect(f).connect(g).connect(out); setTimeout(() => { noise.disconnect(f); g.disconnect(); }, len * 1000 + 200);
   },
+  // a short burst of water or cloth from the side of the boat it belongs to
+  burst(i, n, { f0, f1, len, vol, type = 'lowpass', q = .7, rise = .012 }) {
+    if (!ctx) return; const t = ctx.currentTime, f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner(); f.type = type; f.Q.value = q; p.pan.value = n > 1 ? (i / (n - 1) * 2 - 1) * .8 : 0;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + rise); g.gain.exponentialRampToValueAtTime(.001, t + len);
+    noise.connect(f).connect(g).connect(p).connect(out); setTimeout(() => { noise.disconnect(f); p.disconnect(); }, len * 1000 + 200);
+  },
+  fill(i, n) { this.burst(i, n, { f0: 900, f1: 120, len: .38, vol: 1.5, type: 'bandpass' }); this.tone(105, .32, 'sine', .38, 0, .5); }, // whump
+  slam(k, i, n) { this.burst(i, n, { f0: 1100 + k * 900, f1: 180, len: .3 + k * .45, vol: .6 + k * 1.3 }); this.burst(i, n, { f0: 5200, f1: 1800, len: .5 + k * .6, vol: .25 + k * .5, type: 'highpass', rise: .09 }); this.tone(80, .28, 'sine', .2 + k * .3, 0, .5); },
   tone(f, len = .15, type = 'triangle', vol = .3, at = 0, slide = 1) {
     if (!ctx) return; const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * slide, t + len);

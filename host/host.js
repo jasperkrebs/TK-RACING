@@ -153,13 +153,14 @@ function onEvent(e) {
   if (e.type === 'capsize') view.splash(e.boat);
   if (phase !== 'sail') return;
   if (e.type === 'gust') sound.whoosh(1.4, 1); if (e.flying) flash[e.boat] = performance.now() + 1500;
-  if (e.type === 'foil') sound.whoosh(1.1, 1); else if (e.type === 'drop') sound.whoosh(.7, -1);
+  if (e.type === 'fill') sound.fill(e.boat, teams); if (e.type === 'foil') sound.whoosh(1.1, 1); else if (e.type === 'drop') sound.whoosh(.7, -1);
   if (e.type === 'gun') sound.horn(); else if (e.type === 'gate' || e.type === 'started') sound.gate(e.flying); else if (e.type === 'finish') sound.win();
   else if (e.type === 'capsize' || e.type === 'early') sound.oops(); else if (e.type === 'bump' || e.type === 'gybe') sound.bump();
   if (e.type === 'over') results = performance.now() + 3500;
 }
 
 // ---------- on-screen gauges
+view.onSlam = (i, k) => { if (phase === 'sail') sound.slam(k, i, teams); };
 let huds = [], last10 = 99; const flash = [];
 function buildHuds() {
   $('huds').innerHTML = TEAMS.slice(0, teams).map((t, i) => `<div class="hud" style="--team:${t.color};--on:${t.on}">
@@ -297,8 +298,8 @@ function advance(dt) {
   owed = Math.min(owed + dt, .2);
   readKeys(dt);
   const c = controls(), moving = phase === 'sail' || phase === 'lobby';
-  while (owed >= STEP) { owed -= STEP; if (moving) race.step(STEP, c); else race.t += STEP; race.takeEvents().forEach(onEvent); }
-  view.update(dt);
+  while (owed >= STEP) { owed -= STEP; if (moving) race.step(STEP, c); else { race.remember(); race.t += STEP; } race.takeEvents().forEach(onEvent); }
+  view.update(dt, owed / STEP);
 }
 view.renderer.setAnimationLoop((t) => {
   const ms = t - before, dt = Math.min(ms / 1000, .1); before = t;
@@ -310,4 +311,4 @@ addEventListener('resize', () => phase === 'intro' && paint());
 go('lobby');
 navigator.wakeLock?.request('screen').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); });
-window.tk = { get race() { return race; }, players, get phase() { return phase; }, get teams() { return teams; }, jump(i) { round = i; go('intro'); }, skip(s) { const c = controls(); for (let i = 0; i < s * 60 && !race.over; i++) race.step(STEP, c); race.takeEvents().forEach(onEvent); } }; // for tests
+window.tk = { view, get race() { return race; }, players, get phase() { return phase; }, get teams() { return teams; }, jump(i) { round = i; go('intro'); }, skip(s) { const c = controls(); for (let i = 0; i < s * 60 && !race.over; i++) race.step(STEP, c); race.takeEvents().forEach(onEvent); } }; // for tests

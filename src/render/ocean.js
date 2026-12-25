@@ -24,19 +24,20 @@ function ringGrid(rings, spokes, r0, r1) {
 export function makeOcean(style, shared, waves, opts = {}) {
   const gusts = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 1, 0)); // x, z, radius, strength; the race fills these
   const boats = Array.from({ length: opts.boats ?? 3 }, () => new THREE.Vector4()); // x, z, heading, speed 0..1
+  const rings = boats.map(() => new THREE.Vector4()); // a splash that runs outwards: x, z, age, strength
   // what is painted on the water; the race view sets this for every boat
   const paint = { uBox: { value: new THREE.Vector4() }, uStart: { value: new THREE.Vector4() }, uAfter: { value: new THREE.Vector4() }, uGate: { value: new THREE.Vector4() }, uGateInfo: { value: new THREE.Vector2() },
     uPath: { value: new THREE.Vector4() }, uEnd: { value: new THREE.Vector2() }, uPaint: { value: ['#cf3f2a', '#e0a030', '#4d9a68'].map(rgb) } };
   const mat = new THREE.ShaderMaterial({
     defines: { MODE: style.mode, BOATS: boats.length, ...(opts.gusts && { GUSTS: 1 }) },
-    uniforms: { ...shared, uWaves: waves.uniform, uTotal: waves.total, uBoats: { value: boats }, uWakeLen: { value: opts.wake ?? 75 }, uGusts: { value: gusts }, ...paint,
+    uniforms: { ...shared, uWaves: waves.uniform, uTotal: waves.total, uBoats: { value: boats }, uRings: { value: rings }, uWakeLen: { value: opts.wake ?? 75 }, uGusts: { value: gusts }, ...paint,
       uC: { value: style.sea4.map(rgb) }, uSky: { value: rgb(style.sky[1]) }, uCenter: { value: new THREE.Vector2() },
       uTravel: { value: new THREE.Vector2(Math.cos(TRAVEL), Math.sin(TRAVEL)) } },
     vertexShader: `${WAVES_GLSL} uniform vec2 uCenter; varying vec2 vP; varying vec3 vW;
       void main(){ vP=position.xz+uCenter; float far=1.-smoothstep(350.,1100.,length(position.xz));
       vW=vec3(vP.x,0.,vP.y)+waveOffset(vP)*far; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     fragmentShader: `${COMMON} ${WAVES_GLSL}
-      uniform vec3 uC[4],uSky; uniform vec4 uBoats[BOATS],uGusts[10]; uniform float uWakeLen; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
+      uniform vec3 uC[4],uSky; uniform vec4 uBoats[BOATS],uRings[BOATS],uGusts[10]; uniform float uWakeLen; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
 
       float wake(vec2 p){ float f=0.;
         for(int i=0;i<BOATS;i++){ vec4 b=uBoats[i]; vec2 d=p-b.xy; float c=cos(b.z),s=sin(b.z);
@@ -44,6 +45,8 @@ export function makeOcean(style, shared, waves, opts = {}) {
           float hull=abs(abs(l.x)-2.1), fade=(1.-back/uWakeLen)*b.w;
           f=max(f,(1.-smoothstep(.0,.55+back*.045,hull))*fade*1.25);
           f=max(f,(1.-smoothstep(0.,.35+back*.03,abs(abs(l.x)-2.4-back*.3)))*fade*.8); }
+        for(int i=0;i<BOATS;i++){ vec4 r=uRings[i]; if(r.w<=0.) continue; float l=length(p-r.xy), R=2.5+r.z*7.5-r.z*r.z*1.6, left=1.-r.z/1.7;
+          f=max(f,(1.-smoothstep(.2,.9+r.z*1.1,abs(l-R)))*r.w*left*1.25); f=max(f,(1.-smoothstep(R*.4,R,l))*r.w*left*left*.75); }
         return f; }
 
     #ifdef GUSTS
@@ -173,7 +176,7 @@ export function makeOcean(style, shared, waves, opts = {}) {
   });
   const mesh = new THREE.Mesh(ringGrid(210, 300, .6, 2600), mat);
   mesh.frustumCulled = false;
-  return { mesh, boats, gusts, paint, center: (x, z) => mat.uniforms.uCenter.value.set(x, z) };
+  return { mesh, boats, rings, gusts, paint, center: (x, z) => mat.uniforms.uCenter.value.set(x, z) };
 }
 
 // A single towering breaker: scenery here, a course hazard in the game.

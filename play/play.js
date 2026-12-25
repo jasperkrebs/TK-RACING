@@ -86,7 +86,7 @@ const HOW = {
 $('wheel').firstElementChild.innerHTML = Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${i * 45})"><path d="M-4 0H4V-88H-4Z"/><rect x="-7" y="-98" width="14" height="30" rx="7"/></g>`).join('') + '<circle r="62" fill="none" stroke="currentColor" stroke-width="15"/><circle r="17"/><path d="M-6-62H6V-46H-6Z" fill="#cf3f2a"/>';
 $('wheel').style.fill = 'currentColor';
 
-let lastSeat = '', buzzed = null;
+let lastSeat = '', buzzed = null, caught = false;
 function render() {
   const s = state, seat = s.seat, t = seat && TEAMS[seat.boat], key = seat ? seat.boat + seat.role : '';
   document.body.style.setProperty('--team', t ? t.color : '#173a66'); document.body.style.setProperty('--on', t ? t.on : '#efe5c9');
@@ -97,6 +97,7 @@ function render() {
     $('bar').firstElementChild.style.width = `${(s.righting ?? 0) * 100}%`;
     const bad = ['leanL', 'leanR', 'off', 'over', 'irons', 'early', 'front'].includes(s.hint), mine = bad || seat.role === 'sail';
     if (bad && buzzed !== s.hint) navigator.vibrate?.(80); buzzed = bad ? s.hint : null;
+    if (seat.role === 'sail') { const full = s.hint === 'ok'; if (full && !caught) navigator.vibrate?.(35); caught = full; } // the sail catches: a small tug in the hand
     for (const h of all('.hint')) { h.textContent = mine && s.hint ? HINTS[s.hint] : ''; h.classList.toggle('bad', bad); }
     for (const h of all('.top')) h.textContent = `${t.name} · ${ROLES[seat.role]} · ${s.clock < 0 ? `${L('Start in', 'Start in')} ${Math.ceil(-s.clock)}` : ordinal(s.place)}`;
     Object.assign(boat, { rel: s.rel, side: s.side, heel: s.heel, level: s.level, front: s.front, brakes: s.hint === 'front' });
@@ -114,15 +115,15 @@ function render() {
   $('swap').hidden = !(t && s.phase === 'intro'); 
 }
 
-setInterval(() => { // 30 times a second: read the phone, tell the computer
+setInterval(() => { // 60 times a second: read the phone, tell the computer
   if (!room) return;
-  const ease = (from, to) => from + (to - from) * .3;
+  const ease = (from, to) => from + (to - from) * .2;
   const w = wheelAngle(), l = leanAngle();
-  out.steer = touch ? ease(out.steer, held.steer) : w === null || centre.helm === null ? out.steer * .9 : shape(w, centre.helm, 58);
-  out.weight = touch ? ease(out.weight, held.weight) : l === null || centre.sail === null ? out.weight * .9 : ease(out.weight, shape(l, centre.sail, 52));
+  out.steer = touch ? ease(out.steer, held.steer) : w === null || centre.helm === null ? out.steer * .95 : shape(w, centre.helm, 58);
+  out.weight = touch ? ease(out.weight, held.weight) : l === null || centre.sail === null ? out.weight * .95 : ease(out.weight, shape(l, centre.sail, 52));
   const r = (v) => Math.round(v * 1000) / 1000;
   room.send({ t: 'in', q: ++q, s: r(out.steer), m: r(out.sheet), w: r(out.weight), k: tilt.shakes, f: +out.front });
   $('wheel').firstElementChild.setAttribute('transform', `rotate(${out.steer * 80})`);
   if (document.body.dataset.screen === 'sail') drawSail();
   $('lean').firstElementChild.style.left = `${50 + out.weight * 44}%`;
-}, 33);
+}, 16);

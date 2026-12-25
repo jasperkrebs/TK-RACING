@@ -143,3 +143,14 @@ test('hanging outside the rail holds a boat that sitting on deck cannot', () => 
   const at = (w) => hold(2, 90, { help: 'sailor', lean: (b) => -b.side * w });
   assert.ok(at(.1).b.capsized && !at(1).b.capsized);
 });
+
+test('an empty sail that is pulled in catches: a "fill" event and a quick shove forward', () => {
+  const r = new Race({ ...RACES[0], gusts: 0 }, { travel, teams: 1 }), b = r.boats[0], c = [{ ...emptyControls(), ...{ helm: 'human', sail: 'human', help: 'sailor', sheet: 1 } }];
+  const run = (secs) => { for (let k = 0; k < secs * 60; k++) { b.h = r.windHeading - 70 * DEG; c[0].weight = balance(b); r.step(1 / 60, c); } };
+  run(12); r.takeEvents(); const slow = b.v; c[0].sheet = b.sheet - b.trim; run(2);
+  assert.ok(r.takeEvents().some((e) => e.type === 'fill')); assert.ok(b.v > slow + 5, `${slow} -> ${b.v}`);
+});
+test('remember() keeps the last step, so the picture can glide between two steps', () => {
+  const r = new Race(RACES[0], { travel, teams: 2 }), x = r.boats[0].x; r.step(1 / 60, [emptyControls(), emptyControls()]);
+  assert.equal(r.boats[0].was.x, x); assert.notEqual(r.boats[0].x, x);
+});

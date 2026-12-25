@@ -58,6 +58,7 @@ Believable to sailors, playable for everyone else.
 - **Apparent wind:** the arrow on the dial shows the wind the moving boat feels. It swings forward as the boat speeds up, so the sail has to come in, and out again when the boat slows down. (Softened: a quarter of the real effect, so that all sail angles stay in play.)
 - **Heel:** wind tips the boat, crew weight holds it. An upright boat is fastest (up to about 30% more than a leaning one), because the whole sail stands in the wind. Past about 32° the boat falls by itself. A heeled sail spills wind. *Relaxed* softens the wind's push and the crew helps a little.
 - **Crew weight:** the phone's tilt has a long range (52°). First the crew crosses the deck to the rail, then it hangs outside on the trapeze; the lever grows with distance. Crossing takes a moment, so start before the turn.
+- **Feel:** an empty sail that fills again catches with a jolt and a shove; the boat slides a little in turns; the hull bounces on the waves and slams with spray, a foam ring and sound; the picture glides between the 60 physics steps, so fast screens stay smooth.
 - **Wind shadow:** up to 40 m downwind of another boat you get up to a third less wind; the screen says so.
 - **Weather helm:** a heeled boat pulls towards the wind (strong in *Sailor*).
 - **Foils:** the boat rises bit by bit from about 13 knots, up to 50% faster at full height, and sinks slowly. Sharp turns cost height, wide ones hardly any. Passing a gate in the air gives a short boost.

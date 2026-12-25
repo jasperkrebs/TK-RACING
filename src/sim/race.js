@@ -58,6 +58,7 @@ export const emptyControls = () => ({
   shakes: 0, front: false, help: 'relaxed',
 });
 
+const GLIDE = ['x', 'z', 'h', 'heel', 'foil', 'boom', 'swing', 'steer', 'weight', 'waveRoll', 'v', 'front', 'drive', 'luff'];
 export class Race {
   // travel: direction the wind blows to, as an angle in x/z. height(x, z, t): sea level.
   constructor(cfg, { travel, height = () => 0, random = Math.random, teams = 3 }) {
@@ -112,7 +113,11 @@ export class Race {
     return this.cfg.wind * (1 + k) * shadow;
   }
 
+  // where every boat was one step ago, so the picture can glide between two steps
+  remember() { for (const b of this.boats) { b.was ??= {}; for (const k of GLIDE) b.was[k] = b[k]; } }
+
   step(dt, controls) {
+    this.remember();
     this.t += dt; this.clock += dt;
     this.windHeading = this.upHeading + this.cfg.shift * DEG * (Math.sin(this.t * .045) + .5 * Math.sin(this.t * .11 + 1));
     this.gusts.forEach((g, i) => {
@@ -164,7 +169,7 @@ export class Race {
     if (!b.off && out > 0) this.events.push({ type: 'off', boat: b.i });
     b.off = out > 0;
     if (out > 35) steer = clamp(-wrap(this.headingTo(b, ...this.world((u0 + u1) / 2, (c0 + c1) / 2)) - b.h) * 2, -1, 1);
-    b.steer += (steer - b.steer) * (1 - Math.exp(-dt * 7));
+    b.steer += (steer - b.steer) * (1 - Math.exp(-dt * 9));
     const turn = b.capsized ? 0 : b.steer * (.34 + .66 * clamp(b.v / 6)) * (.82 - .16 * b.foil);
     // weather helm: a boat that lies over pulls towards the wind
     const pullUp = b.capsized ? 0 : clamp(b.heel, -.7, .7) * clamp(b.v / 6) * (1 - .4 * b.foil) * (sailor ? .16 : .04);
@@ -238,16 +243,22 @@ export class Race {
       b.early = this.clock > 0 ? Math.max(0, b.early - dt) : b.early;
       if (b.early > 0 || b.off) goal *= .55;
       if (b.finish) goal *= .55;
+      // an empty sail that fills again catches with a jolt and shoves the boat forward
+      if (good < .45) b.slack = Math.min(1, (b.slack ?? 0) + dt);
+      else if (good > .75) { if (b.slack > .4) { b.kick = .9; this.events.push({ type: 'fill', boat: b.i }); } b.slack = 0; }
+      b.kick = Math.max(0, (b.kick ?? 0) - dt);
       b.boost = Math.max(0, b.boost - dt);
       if (b.boost > 0) goal = Math.max(goal, b.v) * 1.12;
       // quick to gather speed, slow to lose it: a boat in the air has hardly any drag
-      b.v += (goal - b.v) * (1 - Math.exp(-dt * (goal > b.v ? (inGust ? 1 : .7) : .24 - .11 * b.foil)));
+      b.v += (goal - b.v) * (1 - Math.exp(-dt * (goal > b.v ? (inGust ? 1 : .7) + .5 * (1 - smooth(3, 9, b.v)) + (b.kick > 0 ? .7 : 0) : .24 - .11 * b.foil)));
       b.v -= b.v * turning * turning * .075 * dt;                  // sharp turns cost a little speed
       b.v = clamp(b.v - slope * 2.2 * (1 - b.foil * .85) * dt, .15, 29);
     }
     b.topSpeed = Math.max(b.topSpeed, b.v); b.rel = rel;
     const px = b.x, pz = b.z;
-    b.x += f[0] * b.v * dt; b.z += f[1] * b.v * dt;
+    // the boat carves: it slides a little to the outside before it follows its bow
+    b.way = wrap((b.way ?? b.h) + wrap(b.h - (b.way ?? b.h)) * (1 - Math.exp(-dt * (4.5 + b.foil))));
+    b.x -= Math.sin(b.way) * b.v * dt; b.z -= Math.cos(b.way) * b.v * dt;
     if (twa < 25 * DEG && b.v < 1.2) { b.x += this.to[0] * .5 * dt; b.z += this.to[1] * .5 * dt; }
     this.pass(b, px, pz);
   }
