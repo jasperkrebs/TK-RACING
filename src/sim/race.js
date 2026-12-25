@@ -80,7 +80,7 @@ export class Race {
     this.boats = Array.from({ length: teams }, (_, i) => {
       const mid = i - (teams - 1) / 2, c = mid * Math.min(34, 100 / teams), g = this.gates[0], back = -62 - (i % 3) * 16, x = g.normal[0] * back + g.side[0] * c, z = g.normal[1] * back + g.side[1] * c, h = wrap(g.heading + PI);
       return { i, x, z, h, v: 3, heel: 0, heelV: 0, side: 1, sheet: .4, weight: 0, steer: 0, gate: 0, place: i + 1, finish: 0, time: null,
-        early: 0, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0, boom: .5, swing: 1, drive: 0, front: 0, frontWanted: false, kite: 0, foil: 0, foiling: false, level: 0, good: 0,
+        early: 0, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0, boom: .5, swing: 1, drive: 0, front: 0, frontWanted: false, kite: 0, foil: 0, foiling: false, level: 0, good: 0, stuck: 0,
         lane: c, aim: mid * Math.min(3, 12 / teams), going: false, boost: 0, tack: 1, wobble: random() * 9, topSpeed: 0, capsizes: 0, rel: PI / 2, awa: PI / 2, zig: 48 * DEG, gustK: 1, inGust: false, waveRoll: 0, route: h, zigzag: false };
     });
     this.rank();
@@ -238,6 +238,11 @@ export class Race {
       // --- speed
       const flat = 1 - .4 * smooth(.6, .95, lift);
       let goal = 10.4 * Math.pow(q, .5) * Math.pow(b.gustK, .35) * polar(rel) * pull(good) * flat * (1.05 + .3 * b.level) * (1 + b.kite) * (1 + .5 * b.foil);
+      // pointing into the wind: the way comes off, and after a moment the wind pushes the boat backwards.
+      // A tack is through before that, so it only costs those who stop there.
+      b.stuck = twa < NO_GO ? Math.min(3, b.stuck + dt) : Math.max(0, b.stuck - dt * 3);
+      const irons = twa < NO_GO ? smooth(1.2, 2.6, b.stuck) : 0;
+      if (irons) goal -= irons * 3.2 * Math.sqrt(q) * smooth(NO_GO, NO_GO * .5, twa);
       if (!b.human) { goal *= this.botPace(b);
         const back = -this.fromStart(b)[0]; if (this.clock < 0 && b.going && b.gate === 0) goal = Math.min(goal, Math.max(1.5, (back - 4) / Math.max(.6, -this.clock))); } // not over the line early
       b.early = this.clock > 0 ? Math.max(0, b.early - dt) : b.early;
@@ -250,16 +255,15 @@ export class Race {
       b.boost = Math.max(0, b.boost - dt);
       if (b.boost > 0) goal = Math.max(goal, b.v) * 1.12;
       // quick to gather speed, slow to lose it: a boat in the air has hardly any drag
-      b.v += (goal - b.v) * (1 - Math.exp(-dt * (goal > b.v ? (inGust ? 1 : .7) + .5 * (1 - smooth(3, 9, b.v)) + (b.kick > 0 ? .7 : 0) : .24 - .11 * b.foil)));
+      b.v += (goal - b.v) * (1 - Math.exp(-dt * (goal > b.v ? (inGust ? 1 : .7) + .5 * (1 - smooth(3, 9, b.v)) + (b.kick > 0 ? .7 : 0) : .24 - .11 * b.foil + .6 * irons)));
       b.v -= b.v * turning * turning * .075 * dt;                  // sharp turns cost a little speed
-      b.v = clamp(b.v - slope * 2.2 * (1 - b.foil * .85) * dt, .15, 29);
+      b.v = clamp(b.v - slope * 2.2 * (1 - b.foil * .85) * dt, irons ? -4 : Math.min(.15, b.v + dt * 2), 29);
     }
     b.topSpeed = Math.max(b.topSpeed, b.v); b.rel = rel;
     const px = b.x, pz = b.z;
     // the boat carves: it slides a little to the outside before it follows its bow
     b.way = wrap((b.way ?? b.h) + wrap(b.h - (b.way ?? b.h)) * (1 - Math.exp(-dt * (4.5 + b.foil))));
     b.x -= Math.sin(b.way) * b.v * dt; b.z -= Math.cos(b.way) * b.v * dt;
-    if (twa < 25 * DEG && b.v < 1.2) { b.x += this.to[0] * .5 * dt; b.z += this.to[1] * .5 * dt; }
     this.pass(b, px, pz);
   }
 
