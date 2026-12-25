@@ -1,5 +1,5 @@
 import { makeView } from '../src/render/world.js';
-import { Race, emptyControls, bestSheet, clamp, wrap } from '../src/sim/race.js';
+import { Race, emptyControls, clamp, wrap } from '../src/sim/race.js';
 import { RACES } from '../src/sim/courses.js';
 import { hostRoom } from '../src/net/room.js';
 import { L, esc, TEAMS, ROLES, RACE_TEXT, HINTS, time, ordinal } from '../src/text.js';
@@ -52,7 +52,7 @@ function swapJobs(boat) {
 }
 
 // ---------- phones
-const freshInput = () => ({ steer: 0, sheet: .35, weight: 0, shakes: 0, q: -1 });
+const freshInput = () => ({ steer: 0, sheet: .35, weight: 0, shakes: 0, front: false, q: -1 });
 const num = (v, a, b, d) => (Number.isFinite(v) ? clamp(v, a, b) : d);
 hostRoom({
   code(c) { code = c; paint(); },
@@ -70,7 +70,7 @@ hostRoom({
     const p = players.get(conn.player); if (!p || p.conn !== conn) return;
     const was = here(p); p.last = performance.now(); if (!was) paint();
     if (d.t === 'in' && d.q > p.input.q) { const i = p.input;
-      p.input = { q: d.q, steer: num(d.s, -1, 1, i.steer), sheet: num(d.m, 0, 1, i.sheet), weight: num(d.w, -1, 1, i.weight), shakes: num(d.k, 0, 1e6, i.shakes) };
+      p.input = { q: d.q, steer: num(d.s, -1, 1, i.steer), sheet: num(d.m, 0, 1, i.sheet), weight: num(d.w, -1, 1, i.weight), shakes: num(d.k, 0, 1e6, i.shakes), front: d.f === 1 };
     } else if (d.t === 'ready' && phase !== 'sail' && phase !== 'lobby') { p.ready = true; paint(); allReady(); }
     else if (d.t === 'swap' && p.seat && phase === 'intro') swapJobs(p.seat.boat);
   },
@@ -84,17 +84,17 @@ setInterval(() => { // tell every phone what to show
     if (!p.conn?.open) continue;
     const b = p.seat && phase === 'sail' ? race.boats[p.seat.boat] : null;
     p.conn.send({ t: 's', phase, seat: p.seat, mate: matePlayer(p)?.name ?? null, ready: !!p.ready, round, look: RACES[round]?.id,
-      points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, rel: b.rel, side: b.side, best: help[b.i] === 'sailor' ? null : bestSheet(b.rel), drive: b.drive, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel }) });
+      points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, rel: b.rel, side: b.side, front: b.front, drive: b.drive, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel }) });
   }
 }, 120);
 let awayKey = '';
 setInterval(() => { const k = [...players.values()].map((p) => +here(p)).join(); if (k !== awayKey) { awayKey = k; paint(); allReady(); } }, 700);
 
-// ---------- keyboard as a player: arrows steer and trim, A/D lean, space shakes
+// ---------- keyboard as a player: arrows steer and trim, A/D lean, E front sail, space shakes
 const down = new Set();
 addEventListener('keydown', (e) => {
   if (e.key.startsWith('Arrow') || (e.key === ' ' && phase === 'sail')) e.preventDefault();
-  if (!e.repeat) { down.add(e.key.toLowerCase()); const k = players.get(KEYS); if (e.key === ' ' && k) k.input.shakes++;
+  if (!e.repeat) { down.add(e.key.toLowerCase()); const k = players.get(KEYS); if (e.key === ' ' && k) k.input.shakes++; if (e.key === 'e' && k) k.input.front = !k.input.front;
     if (e.key === 'm') sound.mute(); if (e.key === 'f') fullscreen(); if (e.key === 'Escape' && phase === 'sail') go('lobby'); }
 });
 addEventListener('keyup', (e) => down.delete(e.key.toLowerCase())); addEventListener('blur', () => down.clear());
@@ -111,8 +111,8 @@ function go(to) {
   if (to === 'lobby') { round = 0; points = TEAMS.map(() => 0); newRace(Math.floor(Math.random() * 3)); race.clock = -8; }
   if (to === 'intro') newRace(round);
   for (const p of players.values()) p.ready = false;
-  phase = to; document.body.dataset.phase = to; $('count').textContent = ''; results = 0;
-  if (to === 'sail') { sound.start(); buildHuds(); }
+  phase = to; document.body.dataset.phase = to; $('count').className = 'hide'; document.body.classList.remove('pre'); last10 = 99; results = 0;
+  if (to === 'sail') { sound.start(); buildHuds(); for (const p of players.values()) if (p.input) p.input.front = false; } else sound.quiet();
   paint();
 }
 function startMatch() { sound.start(); if (!document.fullscreenElement) fullscreen(); round = 0; points = TEAMS.map(() => 0); go('intro'); }
@@ -132,7 +132,7 @@ function controls() {
     const c = emptyControls(), h = seatOf(i, 'helm'), s = seatOf(i, 'sail'); c.help = help[i];
     if (phase !== 'sail') return c;
     if (here(h)) { c.helm = 'human'; c.steer = h.input.steer; }
-    if (here(s)) { c.sail = 'human'; c.sheet = s.input.sheet; c.weight = s.input.weight; }
+    if (here(s)) { c.sail = 'human'; c.sheet = s.input.sheet; c.weight = s.input.weight; c.front = s.input.front; }
     c.shakes = (h?.input.shakes ?? 0) + (s?.input.shakes ?? 0);
     return c;
   });
@@ -140,38 +140,37 @@ function controls() {
 function hint(b) {
   if (b.finish) return null;
   if (b.capsized) return 'shake';
-  if (Math.abs(b.heel) > .62) return b.heel > 0 ? 'leanL' : 'leanR';
+  if (Math.abs(b.heel) > .52) return b.heel > 0 ? 'leanL' : 'leanR';
   if (b.off) return 'off';
+  if (race.clock < 0 && race.course(b.x, b.z)[0] > 0) return 'over';
   if (b.early > 0 && race.clock > 0) return 'early';
   if (Math.abs(b.rel) * DEG < 34 && b.v < 2.6) return 'irons';
-  if (help[b.i] === 'sailor') return null;
-  return b.drive > .85 ? 'ok' : b.trim > 0 ? 'in' : 'out';
+  if (b.kite < -.05) return 'front';
+  return b.drive > .88 ? 'ok' : b.luff > .45 ? 'flap' : null;
 }
 function onEvent(e) {
   if (e.type === 'capsize') view.splash(e.boat);
   if (phase !== 'sail') return;
+  if (e.type === 'foil') sound.whoosh(1.1, 1); else if (e.type === 'drop') sound.whoosh(.7, -1);
   if (e.type === 'gun') sound.horn(); else if (e.type === 'gate' || e.type === 'started') sound.gate(); else if (e.type === 'finish') sound.win();
   else if (e.type === 'capsize' || e.type === 'early') sound.oops(); else if (e.type === 'bump' || e.type === 'gybe') sound.bump();
   if (e.type === 'over') results = performance.now() + 3500;
 }
 
 // ---------- on-screen gauges
-let huds = [];
+let huds = [], last10 = 99;
 function buildHuds() {
   $('huds').innerHTML = TEAMS.slice(0, teams).map((t, i) => `<div class="hud" style="--team:${t.color};--on:${t.on}">
     <div class="place"><b></b><span>${esc(crewNames(i))}</span></div>
     <div class="next"><svg viewBox="0 0 60 60"><path d="M30 5 52 33 38 30 38 55 22 55 22 30 8 33Z"/></svg><span></span></div>
-    <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><g><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><path class="arrow" d="M50 27 39 11 47 13 47 -3 53 -3 53 13 61 11Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="sweet"/><path class="boom" d="M50 42V74"/></svg>
+    <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><g><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><path class="arrow" d="M50 27 39 11 47 13 47 -3 53 -3 53 13 61 11Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="boom" d="M50 42V74"/></svg>
     <canvas class="map"></canvas><p class="say"><span></span><i></i></p>
+    <div class="tag"><b></b><span></span></div><div class="boost"><span>${L('Foils', 'Foils')}</span><span>${L('Hull up', 'Rumpf hoch')}</span><span>${L('Front sail', 'Vorsegel')}</span></div>
     <div class="trim"><em style="font-style:normal"></em><b></b><div class="gauge"><i></i></div></div></div>`).join('');
   huds = [...$('huds').children].map((e) => { const q = (s) => e.querySelector(s);
-    return { place: q('.place b'), arrow: q('.next svg'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), boom: q('.boom'), sweet: q('.sweet'), map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
+    return { place: q('.place b'), arrow: q('.next svg'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), boom: q('.boom'), tag: q('.tag'), tagN: q('.tag b'), tagD: q('.tag span'), boost: [...e.querySelectorAll('.boost span')], map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
 }
-// slice around the best sail angle, seen from above with the bow up
-const wedge = (x, y, r, side, deg, half = 8) => { const p = (a) => `${x + side * Math.sin(a / DEG) * r} ${y + Math.cos(a / DEG) * r}`;
-  return `M${x} ${y}L${p(deg - half)}A${r} ${r} 0 0 ${side > 0 ? 0 : 1} ${p(deg + half)}Z`; };
 const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
-let last10 = 99;
 function hud(t) {
   race.boats.forEach((b, i) => {
     const h = huds[i], g = race.gates[b.gate], hi = hint(b), sailor = help[i] === 'sailor';
@@ -181,30 +180,48 @@ function hud(t) {
     if (g) {
       const to = sailor ? race.headingTo(b, g.x, g.z) : b.route;
       h.arrow.style.transform = `rotate(${-wrap(to - b.h) * DEG}deg)`;
-      set(h.dist, (g.start ? L('Start line', 'Startlinie') : g.finish ? L('Finish', 'Ziel') : `${L('Gate', 'Tor')} ${b.gate}/${race.gates.length - 1}`) + ` · ${Math.round(Math.hypot(b.x - g.x, b.z - g.z) / 5) * 5} m`);
+      const dist = Math.round(Math.hypot(b.x - g.x, b.z - g.z) / 5) * 5, name = g.start ? L('Start', 'Start') : g.finish ? L('Finish', 'Ziel') : `${L('Gate', 'Tor')} ${b.gate}/${race.gates.length - 1}`;
+      set(h.dist, race.clock < 0 ? lineTiming(b) : `${name} · ${dist} m`);
+      const tag = view.tag(i); h.tag.hidden = !tag;
+      if (tag) { h.tag.className = `tag${tag.seen ? '' : tag.side > 0 ? ' right' : ' left'}${g.finish ? ' gold' : ''}`; h.tag.style.left = tag.seen ? `${clamp(tag.x, .17, .66) * 100}%` : ''; h.tag.style.top = tag.seen ? `${clamp(tag.y, .31, .34) * 100}%` : '';
+        set(h.tagN, tag.seen ? name : tag.side > 0 ? `${name} ▶` : `◀ ${name}`); set(h.tagD, `${dist} m`); }
     }
-    set(h.kn, `${Math.round(b.v * 1.944)} kn`); h.gauge.hidden = sailor; h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
+    set(h.kn, `${Math.round(b.v * 1.944)} kn`); h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
     h.boom.setAttribute('transform', `rotate(${-b.boom * b.swing * DEG} 50 42)`);
-    h.sweet.setAttribute('d', sailor ? '' : wedge(50, 42, 38, b.side, bestSheet(b.rel) * 90));
-    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : ['shake', 'leanL', 'leanR', 'off', 'early', 'irons'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
+    h.boost[0].className = b.foiling ? 'on' : ''; h.boost[1].className = b.flying > .5 ? 'on' : ''; h.boost[2].className = b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
+    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
     h.say.hidden = !big; set(h.text, big); h.say.classList.toggle('calm', !!b.finish || big === HINTS.zigzag);
     h.bar.hidden = !b.capsized; h.bar.style.setProperty('--p', `${clamp(b.righting) * 100}%`);
-    set(h.trim, ['in', 'out', 'ok'].includes(hi) ? HINTS[hi] : b.shadow ? L('In wind shadow', 'Im Windschatten') : L('Sail power', 'Segelkraft'));
+    set(h.trim, ['flap', 'ok'].includes(hi) ? HINTS[hi] : b.shadow ? L('In wind shadow', 'Im Windschatten') : L('Sail power', 'Segelkraft'));
   });
   if (t - (hud.map ?? 0) > 100) { hud.map = t; huds.forEach((h, i) => drawMap(h.map, race, i)); }
-  const c = $('count'), left = Math.ceil(-race.clock);
-  if (race.clock < 0) {
-    if (left !== last10 && left <= 5) sound.tick(); last10 = left; c.className = left <= 5 ? 'big' : '';
-    set(c.firstChild?.tagName ? c.firstChild : c.appendChild(document.createElement('span')), left <= 5 ? String(left) : L(`Start in ${left} s. Try your controls, stay behind the line`, `Start in ${left} s. Probiert die Steuerung, bleibt hinter der Linie`));
-  } else { c.className = race.clock < 1.6 ? 'big' : ''; const s = c.firstChild ?? c.appendChild(document.createElement('span'));
-    const end = Math.min(race.endAt, race.endAt1 ?? Infinity); set(s, race.clock < 1.6 ? L('Go!', 'Los!') : race.over ? L('Race over', 'Rennen vorbei') : end < Infinity ? `${L('Ends in', 'Endet in')} ${Math.max(0, Math.ceil(end - race.clock))} s` : time(race.clock)); }
+  const c = $('count'), left = Math.ceil(-race.clock), pre = race.clock < 0;
+  document.body.classList.toggle('pre', pre);
+  if (pre) {
+    if (left !== last10 && (left <= 10 || left === 20 || left === 30)) sound.beep(left <= 3 || left > 10);
+    last10 = left; c.className = left <= 10 ? 'big' : 'hide'; set(c.firstElementChild, String(left));
+    set($('clock'), time(left)); $('fuse').style.transform = `scaleX(${clamp(-race.clock / race.cfg.countdown)})`;
+  } else {
+    const end = Math.min(race.endAt, race.endAt1 ?? Infinity); c.className = race.clock < 1.8 ? 'big go' : '';
+    set(c.firstElementChild, race.clock < 1.8 ? L('GO!', 'LOS!') : race.over ? L('Race over', 'Rennen vorbei') : end < Infinity ? `${L('Ends in', 'Endet in')} ${Math.max(0, Math.ceil(end - race.clock))} s` : time(race.clock));
+  }
   sound.wind(race.cfg.wind / 14 + .1 * Math.sin(race.t * .4));
+  sound.boats(race.boats.map((b) => ({ speed: b.capsized ? 0 : b.v, turn: Math.abs(b.steer), drive: b.capsized ? 0 : b.drive, foil: b.foil, wind: b.wind, flap: b.capsized ? 0 : Math.max(b.luff > .3 ? b.luff : 0, b.kite < -.02 ? b.front : 0) })));
+}
+// Before the start: would this boat reach the line on time at its present speed?
+function lineTiming(b) {
+  const u = race.course(b.x, b.z)[0], closing = b.v * Math.cos(wrap(b.h - race.upHeading));
+  if (u > 0) return L('Over the line!', 'Über der Linie!');
+  if (closing < 1) return `${L('Line', 'Linie')} · ${Math.round(-u)} m`;
+  const diff = Math.round(-race.clock - -u / closing);
+  return Math.abs(diff) <= 1 ? L('On time for the line!', 'Genau pünktlich!') : diff > 0 ? L(`${diff} s too early`, `${diff} s zu früh`) : L(`${-diff} s too late`, `${-diff} s zu spät`);
 }
 function drawMap(cv, r, me) {
   const w = cv.width = cv.clientWidth * 2, h = cv.height = cv.clientHeight * 2, x = cv.getContext('2d'), [u0, u1, c0, c1] = r.cfg.bounds;
   const k = Math.min(w / (c1 - c0 + 30), h / (u1 - u0 + 30)), P = (u, c) => [w / 2 + (c - (c0 + c1) / 2) * k, h / 2 - (u - (u0 + u1) / 2) * k];
   const line = (a, b, col, lw) => { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.stroke(); };
   x.fillStyle = '#86adb5'; const [ax, ay] = P(u1, c0); x.fillRect(ax, ay, (c1 - c0) * k, (u1 - u0) * k);
+  if (me !== null && r.clock < 0) { const [bx, by] = P(0, c0); x.fillStyle = '#4d9a68'; x.fillRect(bx, by, (c1 - c0) * k, -u0 * k); }
   const nextGate = me === null ? -1 : r.boats[me].gate, end = (g, s) => P(...r.course(...g.posts[s]));
   r.gates.forEach((g, i) => { if (i !== nextGate) line(end(g, 0), end(g, 1), '#14243d', w * .025); });
   if (r.gates[nextGate]) line(end(r.gates[nextGate], 0), end(r.gates[nextGate], 1), '#cf3f2a', w * .05);
@@ -263,6 +280,7 @@ document.addEventListener('dragover', (e) => { const d = dropOf(e); if (d) { e.p
 document.addEventListener('dragleave', (e) => dropOf(e)?.classList.remove('over'));
 document.addEventListener('drop', (e) => { const d = dropOf(e), p = players.get(e.dataTransfer.getData('text/plain')); if (d && p) { e.preventDefault(); sit(p, d.dataset.boat ? { boat: +d.dataset.boat, role: d.dataset.role } : null); } });
 
+$('stay').textContent = L('to the start. Stay in the green box, behind the red line', 'bis zum Start. Bleibt im grünen Feld, hinter der roten Linie');
 // ---------- main loop
 let before = 0, owed = 0;
 function advance(dt) {
@@ -282,4 +300,4 @@ addEventListener('resize', () => phase === 'intro' && paint());
 go('lobby');
 navigator.wakeLock?.request('screen').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); });
-window.tk = { get race() { return race; }, players, get phase() { return phase; }, get teams() { return teams; }, skip(s) { const c = controls(); for (let i = 0; i < s * 60 && !race.over; i++) race.step(STEP, c); race.takeEvents().forEach(onEvent); } }; // for tests
+window.tk = { get race() { return race; }, players, get phase() { return phase; }, get teams() { return teams; }, jump(i) { round = i; go('intro'); }, skip(s) { const c = controls(); for (let i = 0; i < s * 60 && !race.over; i++) race.step(STEP, c); race.takeEvents().forEach(onEvent); } }; // for tests

@@ -41,9 +41,15 @@ export function makeCourse(style, shared, race, height) {
   for (let u = u0; u <= u1; u += 26) { edge(u, c0); edge(u, c1); }
   for (let c = c0 + 26; c < c1; c += 26) { edge(u0, c); edge(u1, c); }
   for (const f of floats) group.add(f.o);
+  // a big arrow floating over the next gate
+  const marker = new THREE.Group(), markPaint = flat(shared, NEXT), markInk = outline(shared, .16);
+  for (const [g, y] of [[new THREE.ConeGeometry(4.2, 6.5, 4).rotateX(Math.PI), 0], [new THREE.BoxGeometry(2.6, 5, 2.6), 5.4]]) for (const m of [markPaint, markInk]) { const o = new THREE.Mesh(g, m); o.position.y = y; marker.add(o); }
+  group.add(marker); let now = 0;
   const last = race.gates.length - 1;
   return { group,
-    step(t) { floats.forEach((f, i) => { f.o.position.set(f.x, height(f.x, f.z, t) + (f.line ? .1 : .3), f.z); if (!f.line) f.o.rotation.set(Math.sin(t * 1.3 + i) * .12, 0, Math.cos(t * 1.1 + i) * .14); }); },
+    step(t) { now = t; floats.forEach((f, i) => { f.o.position.set(f.x, height(f.x, f.z, t) + (f.line ? .1 : .3), f.z); if (!f.line) f.o.rotation.set(Math.sin(t * 1.3 + i) * .12, 0, Math.cos(t * 1.1 + i) * .14); }); },
     // colour the gates as one boat sees them
-    view(next) { for (const g of gates) g.paint.uniforms.uColor.value = g.ids.includes(next) ? (next === last ? gold : red) : other; } };
+    view(next) { const n = race.gates[next]; marker.visible = !!n;
+      if (n) { marker.position.set(n.x, (n.start ? 15 : 34) + Math.sin(now * 3) * 1.6, n.z); marker.rotation.y = now * 1.2; markPaint.uniforms.uColor.value = next === last ? gold : red; }
+      for (const g of gates) g.paint.uniforms.uColor.value = g.ids.includes(next) ? (next === last ? gold : red) : other; } };
 }

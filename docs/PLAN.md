@@ -53,8 +53,11 @@ Believable to sailors, playable for everyone else.
   - The sweet spot moves as the boat turns: about 11° close to the wind, 43° with wind from the side, 88° with wind from behind.
   - Full speed there, gradually less beside it, and no push at all far off: too open and the sail only flaps, too closed and it only pushes sideways.
   - The wind decides the side. When you tack or gybe, the boom swings across, gives no push meanwhile, and slams hard if the wind is behind you.
-  - Phone and TV show the sweet spot in green; *Sailor* hides it.
-- **Heel:** gusts and a tight sail tip the boat, crew weight and letting the sail out bring it back. A little heel is fast. Too much for more than about a second and you capsize.
+  - Nothing shows where the sweet spot is. The crew finds it by feel: the power bar on the TV, the sail filling or flapping, and the sound.
+- **Heel:** wind tips the boat, crew weight holds it. One hull just clear of the water is fastest (up to 20% more). Past about 30° the boat falls by itself and capsizes within a second or two. *Relaxed* softens the wind's push.
+- **Foils:** above about 17 knots the boat rises and gets up to 50% faster. Sharp turns, too much heel or losing speed drop it back in, so wide, early turns pay off.
+- **Front sail:** the sail master sets it (2 s) with the wind from behind for a big push. Rolling it in takes 5 s, and towards the wind it only brakes.
+- **Guides on the water:** green start box and red line before the start, a line and floating arrow at the next gate, moving chevrons along the way, a marked course edge.
 - **Waves:** they slow you going up and carry you going down. Rough seas also rock the boat.
 - **Wind shadow:** sailing close behind another boat's sail costs you wind.
 - **Help level per boat:** *Relaxed* steers gently away from dead ends and trims a little for you. *Sailor* gives no help and hides the gauge.

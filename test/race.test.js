@@ -70,3 +70,40 @@ for (const teams of [1, 2, 4, 5, 6]) test(`every race works with ${teams} boat${
     assert.deepEqual(r.results().map((x) => x.points), Array.from({ length: teams }, (_, k) => teams - k));
   });
 });
+
+// --- foils, hull flying, tipping and the front sail
+function hold(raceIndex, angle, set = {}, secs = 25) {
+  const race = new Race({ ...RACES[raceIndex], gusts: 0, shift: 0, bounds: [-1e4, 1e4, -1e4, 1e4] }, { travel: 1.2, teams: 1 }), b = race.boats[0];
+  const c = { ...emptyControls(), helm: 'human', sail: 'human', ...set };
+  for (let k = 0; k < secs * 60 && !b.capsized; k++) {
+    b.h = race.windHeading - angle * DEG; c.sheet = bestSheet(b.rel);
+    if (set.lean) c.weight = set.lean(b);
+    race.step(1 / 60, [c]);
+  }
+  return { b, race, c, t: race.t };
+}
+const balance = (b) => Math.max(-1, Math.min(1, b.weight * .9 - b.side * (Math.abs(b.heel) - .3) * 6));
+
+test('a fast boat rises onto its foils; a wide turn keeps it there, a sharp one drops it', () => {
+  const turn = (steer) => { const { b, race, c } = hold(1, 120, { sail: 'bot' }); assert.ok(b.foiling, 'foils on a reach'); const v = b.v; c.steer = steer; for (let k = 0; k < 170; k++) race.step(1 / 60, [c]); return { foil: b.foil, kept: b.v / v }; };
+  const wide = turn(.4), sharp = turn(1);
+  assert.ok(wide.foil > .9 && sharp.foil < .1, `${wide.foil} ${sharp.foil}`);
+  assert.ok(wide.kept > sharp.kept + .1, `${wide.kept} ${sharp.kept}`);
+});
+test('weight matters: one hull just out of the water is faster than flat, the wrong side tips', () => {
+  assert.ok(hold(0, 90, { lean: balance }).b.v > hold(0, 90, { weight: -1, lean: (b) => -b.side }).b.v * 1.08);
+  const wrong = hold(0, 90, { lean: (b) => b.side });
+  assert.ok(wrong.b.capsized && wrong.t < 3, `tipped after ${wrong.t}`);
+});
+test('without anyone balancing, a strong wind tips a boat in both modes, Sailor sooner', () => {
+  const relaxed = hold(2, 90), sailor = hold(2, 90, { help: 'sailor' });
+  assert.ok(relaxed.b.capsized && sailor.b.capsized && sailor.t < relaxed.t);
+});
+test('the front sail pulls downwind, brakes upwind, sets in 2 s and rolls in in 5 s', () => {
+  const v = (angle, front) => hold(0, angle, { front, lean: balance }).b.v;
+  assert.ok(v(140, true) > v(140, false) * 1.2);
+  assert.ok(v(50, true) < v(50, false) * .8);
+  const { b, race, c } = hold(0, 140, { front: true, lean: balance }, 1.9);
+  assert.ok(b.front > .9 && b.front < 1); for (let k = 0; k < 12; k++) race.step(1 / 60, [c]); assert.equal(b.front, 1);
+  c.front = false; for (let k = 0; k < 294; k++) race.step(1 / 60, [c]); assert.ok(b.front > 0 && b.front < .05); for (let k = 0; k < 12; k++) race.step(1 / 60, [c]); assert.equal(b.front, 0);
+});

@@ -7,4 +7,4 @@ A family sailing race: three boats, two people per boat, one TV. The computer ru
 - `src/sim/`: wind, boats and rules, tested with `npm test`
 - `styles/`: the first style references
 
-No build step. To run it locally: `python3 -m http.server`, then open <http://localhost:8000>. Phones need the published HTTPS site, because browsers only allow tilt there. Without phones, use "Add keyboard player": arrows steer and trim, A/D lean, space rights the boat.
+No build step. To run it locally: `python3 -m http.server`, then open <http://localhost:8000>. Phones need the published HTTPS site, because browsers only allow tilt there. Without phones, use "Add keyboard player": arrows steer and trim, A/D lean, E front sail, space rights the boat.

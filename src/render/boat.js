@@ -88,6 +88,16 @@ export function makeBoat(style, shared, color, emblem) {
   boom.add(new THREE.Mesh(sailGeometry(MAST - 1.8, 4.9, 1.5, 1.0, .13), main));
   const jib = new THREE.Mesh(sailGeometry(11.5, 3.9, .15, .1, .16), jibMat);
   jib.position.set(0, 1.35, -6.4); jib.rotation.order = 'YXZ'; tilt.add(jib);
+  // The big front sail for downwind, and the thin roll it leaves when it is put away.
+  const kite = new THREE.Mesh(sailGeometry(14.5, 6.4, .5, 1.9, .34), sailMaterial(style, shared, color, 9)), roll = new THREE.Group();
+  kite.position.set(0, 1.3, -6.7); kite.rotation.order = 'YXZ'; tilt.add(kite);
+  roll.position.set(0, 1.3, -6.7); roll.rotation.x = .34; tilt.add(roll); add(tube(.13, 14.2, .07), color, [0, 7.1, 0], roll);
+  kite.visible = roll.visible = false;
+
+  // Hydrofoils: a strut and a wing under each hull, a smaller pair at the rudders.
+  const strut = new THREE.BoxGeometry(.09, 2.5, .62), wing = new THREE.BoxGeometry(1.9, .08, .5), tail = new THREE.BoxGeometry(1.2, .07, .34), foils = new THREE.Group();
+  for (const s of [-1, 1]) { add(strut, dark, [s * BEAM, -1.3, -.4], foils); add(wing, dark, [s * (BEAM - .35), -2.5, -.4], foils); add(strut, dark, [s * BEAM, -1.3, 5.2], foils); add(tail, dark, [s * BEAM, -2.5, 5.2], foils); }
+  tilt.add(foils); foils.visible = false;
 
   // Crew on the windward side: helm aft, sail master forward.
   const crew = [[3.4, '#e9b98e'], [1.3, '#c98d62']].map(([z, skin], i) => {
@@ -102,10 +112,15 @@ export function makeBoat(style, shared, color, emblem) {
   return { root, tilt, boom, crew,
     // sheet: boom angle in radians; luff 0..1 makes the cloth flap; hike 0..1 leans the crew out
     // side: +1 sails to the right, -1 to the left; weight: -1 crew on the left hull .. 1 on the right
-    pose({ heel = 0, pitch = 0, sheet = .3, luff = 0, hike = .5, side = 1, weight = -1 }) {
+    pose({ heel = 0, pitch = 0, sheet = .3, luff = 0, hike = .5, side = 1, weight = -1, front = null, fill = 1, foil = 0, kiteLuff = 0 }) {
       const flip = Math.abs(side) < .12 ? .12 * (Math.sign(side) || 1) : side;
       tilt.rotation.set(pitch, 0, -heel); boom.rotation.y = sheet * side; jib.rotation.set(-.38, (sheet * .8 + .05) * side, 0);
-      boom.scale.x = jib.scale.x = flip;
+      boom.scale.x = flip * (.35 + .75 * fill); jib.scale.x = flip;   // a well set sail is full, a badly set one hangs flat
+      if (front !== null) { // the game: the front sail is either rolled up or set
+        jib.visible = false; roll.visible = front < .97; kite.visible = front > .03;
+        const open = .12 + .88 * front; kite.scale.set(flip * open, 1, open); kite.rotation.set(-.34, (.5 + sheet * .45) * side, 0);
+        kite.material.uniforms.uLuff.value = kiteLuff; foils.visible = foil > .02;
+      }
       main.uniforms.uLuff.value = jibMat.uniforms.uLuff.value = luff;
       crew.forEach((c, i) => {
         const w = Math.max(-1, Math.min(1, weight * (i ? 1 : .9)));
