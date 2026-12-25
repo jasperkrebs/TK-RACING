@@ -31,6 +31,7 @@ export const HINTS = {
   off: L('Outside the course: turn back', 'Außerhalb der Strecke: umdrehen'),
   early: L('Started too early! Slow for a moment', 'Frühstart! Kurz langsamer'),
   shake: L('Capsized! Shake your phones!', 'Gekentert! Handys schütteln!'),
+  smash: L('CRASH! Both crews: shake your phones!', 'CRASH! Beide Teams: Handys schütteln!'),
   zigzag: L('Goal is upwind: zigzag to it', 'Ziel liegt im Wind: im Zickzack hin'),
   over: L('Over the line! Go back before the start', 'Über der Linie! Vor dem Start zurück'),
   front: L('Front sail is braking! Roll it in', 'Vorsegel bremst! Einrollen'),

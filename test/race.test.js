@@ -251,3 +251,12 @@ test('flying high while leaning over makes the foils let go, but not at once, an
   const fly = (secs) => { const { b, race, c } = hold(2, 110, { sail: 'bot' }, 30); let at = null; for (let k = 0; k < 360; k++) { b.h = race.windHeading - 110 * DEG; b.foil = b.crash ? b.foil : 1; b.v = 21; if (k < secs * 60 && !b.crash) { b.heel = .6 * b.side; b.heelV = 0; } race.step(1 / 60, [c]); if (at === null && race.takeEvents().some((e) => e.type === 'crash')) at = k / 60; } return at; };
   const at = fly(6); assert.ok(at > .8 && at < 3, `after ${at} s`); assert.equal(fly(.6), null);
 });
+test('a real crash tips both boats and shaking rights them; a gentle touch does not, nor one in the crowd at the start', () => {
+  const meet = (va, vb, turn, clock = 20) => { const r = new Race({ ...RACES[0], gusts: 0 }, { travel, teams: 2 }), [a, b] = r.boats; r.clock = clock; for (const s of [a, b]) { s.h = 0; s.x = s === a ? 0 : .5; s.z = s === a ? 0 : -5.2; s.gate = 1; } b.h = turn; a.v = va; b.v = vb;
+    const c = [emptyControls(), emptyControls()]; for (const k of c) { k.helm = k.sail = 'human'; } r.step(1 / 60, c); return { r, a, b, c, e: r.takeEvents().map((x) => x.type) }; };
+  const hard = meet(10, 3, Math.PI / 2); assert.ok(hard.a.capsized && hard.b.capsized); assert.equal(hard.e.filter((x) => x === 'smash').length, 1);
+  let k = 0; while ((hard.a.capsized || hard.b.capsized) && ++k < 900) { if (k % 15 === 0) hard.c.forEach((x) => x.shakes++); hard.r.step(1 / 60, hard.c); }
+  assert.ok(k > 60 && k < 420, `${k / 60} s`); assert.ok(hard.a.safe > 0 && !hard.a.smashed);
+  assert.ok(!hard.r.takeEvents().some((x) => x.type === 'smash'), 'no second crash right away');
+  for (const soft of [meet(8, 7, 0), meet(10, 3, Math.PI / 2, 3)]) assert.ok(!soft.a.capsized && !soft.b.capsized);
+});

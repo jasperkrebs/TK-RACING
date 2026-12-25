@@ -28,7 +28,7 @@ Adding the page to the home screen is optional. Scanning the QR code is enough t
 One tall screen per boat, side by side, each seen from behind. Every screen shows:
 
 - place, wind dial, speed and sail gauge
-- an arrow to the next mark, and a small course map
+- a red arrow to the next mark (can be hidden), and a round map
 
 Things you read from the picture, not from numbers: dark patches on the water are gusts, a flapping sail is badly set, the crew leans out when they shift their weight.
 
@@ -70,8 +70,8 @@ Believable to sailors, playable for everyone else.
 - **Angles:** straight downwind is slow; gybing at about 140° gets there faster. Upwind about 45–50°.
 - **Gusts:** dark patches with white streaks, also on the map, with 1.4 times the wind. They drift downwind; sail through them for speed, and expect the push.
 - **Front sail:** the sail master sets it (2 s) with the wind from behind for a big push. Rolling it in takes 5 s, and towards the wind it only brakes.
-- **Next gates:** the next gate is red, the one after it orange. The screen says which way the course turns after the next gate, and paler arrows on the water lead on to it.
-- **Guides on the water:** green start box and red line before the start, a line and floating arrow at the next gate, moving chevrons along the way, a marked course edge.
+- **Next gates:** the next gate is red, the one after it orange. The screen names both and says which way the course turns.
+- **Marks on the water:** green start box and red line before the start, a line at the next gate, a marked course edge.
 - **Waves:** they slow you going up and carry you going down. Rough seas also rock the boat.
 - **Wind shadow:** sailing close behind another boat's sail costs you wind.
 - **Help level per boat:** *Relaxed* steers gently away from dead ends and trims a little for you. *Sailor* gives no help and hides the gauge.
@@ -79,9 +79,12 @@ Believable to sailors, playable for everyone else.
 ## Racing
 
 - **Flying start:** a 40 to 60 second countdown while everyone is already sailing. Crossing early costs a few seconds of slow sailing, so nobody has to turn back.
-- **Arrow:** with *Relaxed* help it shows where to steer, including the zigzag upwind. With *Sailor* it points straight at the gate.
+- **Crash:** boats that run into each other hard both capsize, and both crews have to shake. Gentle touches and the first seconds after the start only bump.
+- **Boats of the place:** every place has its own boats (`src/render/fleet.js`): junks, claw-sail canoes, lateen caiques, longships, gaff cutters, pirate ships. They all sail the same.
+- **Red arrow:** floats above every boat and points straight at the next gate. A button in the lobby and before each race (key P while racing) hides it. There are no guide arrows on the water: when to turn is up to the crew.
+- **Map:** round, bottom right, and it turns with the boat: up is where the bow points. The next gate is big and red (gold for the finish) with its number and a dashed line to it, the one after it smaller and orange. A gate that is too far away waits at the rim in its direction.
 - **Course limits:** as in televised catamaran racing. Leaving the area slows you until you return.
-- **Marks:** pass through each gate in order. The arrow always points to the next one.
+- **Marks:** pass through each gate in order. The map always shows the next one.
 - **Contact:** boats bump and both lose speed. Real right-of-way rules can come later as an option.
 - **Finish:** the winner gets as many points as there are boats, the next one less, and so on (3, 2, 1 with three boats). On a tie, the better place in the last race wins. The race ends 60 seconds after the second-to-last boat finishes, or 2 minutes after the first.
 

@@ -73,6 +73,7 @@ export const sound = {
   takeoff(i, n) { this.whoosh(1.5, 1); [CHORD[i], CHORD[i] * 1.5, CHORD[i] * 2].forEach((f, k) => this.tone(f, 1.1, 'sine', .1, .12 + k * .16, 1.02)); }, // the hull lets go of the water
   clean() { this.tone(659, .2, 'triangle', .26); this.tone(988, .4, 'triangle', .26, .09); this.whoosh(.7, 1); },
   oops() { this.tone(300, .5, 'triangle', .35, 0, .4); },
+  smash() { this.tone(70, .7, 'sine', .5, 0, .35); this.tone(190, .35, 'sawtooth', .16, 0, .4); this.whoosh(.9, -1); [520, 660, 440].forEach((f, k) => this.tone(f, .16, 'triangle', .12, .18 + k * .13, .7)); }, // timber, a splash and a clatter
   bump() { this.tone(110, .18, 'square', .15, 0, .5); },
   win() { [392, 494, 587, 784].forEach((f, i) => this.tone(f, .5, 'triangle', .3, i * .13)); },
   mute() { this.muted = !this.muted; if (out) out.gain.value = this.muted ? 0 : .5; },

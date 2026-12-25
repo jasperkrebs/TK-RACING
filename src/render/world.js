@@ -7,9 +7,10 @@ import { makeOcean, makeGreatWave } from './ocean.js';
 import { makeSky } from './sky.js';
 import { makeBoat } from './boat.js';
 import { makeCourse } from './course.js';
-import { makeBowWave, makeSpray, makeTrails, makeWind } from './effects.js';
+import { makeAir, makeBowWave, makeSpray, makeTrails, makeWind } from './effects.js';
 
 THREE.ColorManagement.enabled = false;
+const UP = new THREE.Vector3(0, 1, 0), TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.12), turned = new THREE.Quaternion(), wrapped = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const MAX_PIXELS = 1920 * 1080 * 2;
 
 // Draws a race on one canvas as one tall view per boat.
@@ -19,17 +20,15 @@ export function makeView(canvas) {
   const cams = Array.from({ length: 6 }, () => new THREE.PerspectiveCamera(60, 1, .5, 4000)), waves = makeWaves(), look = new THREE.Vector3();
   let world = null, scale = 1, slow = 0;
 
-  const dispose = () => world?.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+  const dispose = () => world?.scene.traverse((o) => { o.geometry?.dispose(); [o.material].flat().forEach((m) => m?.dispose?.()); });
 
-  function paint(b, wide) {
-    const { race, ocean: { paint: u } } = world, g = race.gates[b.gate], path = wide || b.finish ? [] : race.path(b), [p, q = p, e = q] = path;
+  function paint(b) {
+    const { race, ocean: { paint: u } } = world, g = race.gates[b.gate];
     u.uBox.value.set(...race.cfg.bounds);
     u.uStart.value.set(race.clock < 0 ? 1 : b.gate === 0 || race.clock < 6 ? 2 : 0, START_HALF, ...race.gates[0].normal);
-    const n = race.gates[b.gate + 1]; if (g && n && !wide) u.uAfter.value.set(g.x, g.z, n.x, n.z); else u.uAfter.value.set(0, 0, 0, 0);
     if (g && !g.start) { u.uGate.value.set(g.x, g.z, ...g.side); u.uGateInfo.value.set(g.half, g.finish ? 2 : 1); } else u.uGateInfo.value.set(0, 0);
-    if (p && (race.clock > 0 || b.gate > 0)) { u.uPath.value.set(...p, ...q); u.uEnd.value.set(...e); } else { u.uPath.value.set(0, 0, 0, 0); u.uEnd.value.set(0, 0); }
   }
-  return { waves, travel: TRAVEL, renderer, see: (i) => world.look[i].see, tag: (i) => world.look[i].tag, after: (i) => world.look[i].after,
+  return { arrow: true, waves, travel: TRAVEL, renderer, see: (i) => world.look[i].see, tag: (i) => world.look[i].tag, after: (i) => world.look[i].after,
     load(race, colors) {
       dispose();
       const look = themeStyle(race.cfg.theme, race.cfg.look), style = { ...look, fogDist: look.fogDist * Math.max(1, race.cfg.spread ?? 1) }, shared = sharedUniforms(style), scene = new THREE.Scene();
@@ -38,11 +37,16 @@ export function makeView(canvas) {
       const boats = colors.map((color, i) => makeBoat(style, shared, color, i)), trails = makeTrails(style, shared, waves, WAVES_GLSL, colors.length);
       const bows = colors.map(() => makeBowWave(style, shared, waves, WAVES_GLSL)), course = makeCourse(style, shared, race, waves.height);
       scene.add(makeSky(style, shared, true), ocean.mesh, trails.mesh, spray.mesh, wind.group, course.group, ...boats.map((b) => b.root), ...bows.map((b) => b.mesh));
+      // the red arrow above your boat: it turns towards the next gate, straight as the gull flies
+      const air = makeAir(style, shared, [race.to[0] * race.cfg.wind * .5, race.to[1] * race.cfg.wind * .5]), arrow = new THREE.Group();
+      const block = (pts, deep) => { const tip = new THREE.Shape(); [...pts, ...pts.slice(1).reverse().map(([x, y]) => [-x, y])].forEach((p, k) => tip[k ? 'lineTo' : 'moveTo'](...p)); return new THREE.ExtrudeGeometry(tip, { depth: deep, bevelEnabled: false }).translate(0, 0, -deep / 2).rotateX(-Math.PI / 2); };
+      arrow.add(new THREE.Mesh(block([[0, 1.35], [1, .1], [.42, .1], [.42, -1.2]], .3), [new THREE.MeshBasicMaterial({ color: '#e63a22' }), new THREE.MeshBasicMaterial({ color: '#9c2417' })]), new THREE.Mesh(block([[0, 1.53], [1.27, -.02], [.54, -.02], [.54, -1.32]], .5), new THREE.MeshBasicMaterial({ color: style.ink, side: THREE.BackSide })));
+      scene.add(air.mesh, arrow);
       let great = null;
       if (race.cfg.greatWave) { great = makeGreatWave(style, shared); const [x, z] = race.world(race.cfg.bounds[1] + 130, race.cfg.bounds[2] * .5);
         great.position.set(x, -1.6, z); great.rotation.y = race.upHeading + .06; scene.add(great); }
-      world = { race, shared, scene, ocean, spray, wind, boats, trails, course, great, bows,
-        look: race.boats.map((b) => ({ h: b.h, y: 0, vy: 0, pitch: 0, vp: 0, fill: 0, vf: 0, acc: 0, back: 0, shake: 0, pulse: 0, air: 0, ring: 9, see: {} })) };
+      world = { race, shared, scene, ocean, spray, wind, boats, trails, course, great, bows, air, arrow,
+        look: race.boats.map((b) => ({ h: b.h, y: 0, vy: 0, pitch: 0, vp: 0, fill: 0, vf: 0, acc: 0, back: 0, shake: 0, pulse: 0, air: 0, ring: 9, rush: 0, see: {} })) };
     },
     // part: how far we are between the last two steps of the race (0..1)
     update(dt, part = 1) {
@@ -53,7 +57,7 @@ export function makeView(canvas) {
         const s = views[i], b = s.see, was = real.was; Object.assign(b, real);
         if (was && !real.capsized) for (const k in was) b[k] = k === 'h' ? was.h + turnTo(was.h, real.h) * part : was[k] + (real[k] - was[k]) * part;
         else if (was) for (const k of ['x', 'z', 'heel']) b[k] = was[k] + (real[k] - was[k]) * part;
-        s.lead = (s.lead ?? 0) + (b.steer * .32 - (s.lead ?? 0)) * near(4); const f = [-Math.sin(b.h), -Math.cos(b.h)], r = [Math.cos(b.h), -Math.sin(b.h)];
+        s.rush = s.rush + ((b.boost > 0 ? 1 : 0) - s.rush) * near(b.boost > 0 ? 7 : 2); s.lead = (s.lead ?? 0) + (b.steer * .32 - (s.lead ?? 0)) * near(4); const f = [-Math.sin(b.h), -Math.cos(b.h)], r = [Math.cos(b.h), -Math.sin(b.h)];
         const at = (a, c) => waves.height(b.x + f[0] * a + r[0] * c, b.z + f[1] * a + r[1] * c, t), bow = at(5, 0), stern = at(-4.5, 0), y = (bow + stern + at(0, -2.2) + at(0, 2.2)) / 4 * (1 - Math.min(1, b.foil) * (.92 - .2 * Math.min(1.6, race.cfg.sea)));  // in the air the waves pass underneath
         if (!s.ready) { s.y = s.eye = y; s.v = b.v; s.ready = true; }
         // the boat has weight: it bounces on the water, lifts its bows when it surges and digs them in when it slows down
@@ -118,7 +122,7 @@ export function makeView(canvas) {
       world.look.forEach((s, i) => {
         const b = s.see, n = world.race.boats.length, x = Math.round(w * i / n), vw = Math.round(w * (i + 1) / n) - x, cam = cams[i], sn = Math.sin(s.h), cs = Math.cos(s.h);
         renderer.setViewport(x, 0, vw, h); renderer.setScissor(x, 0, vw, h);
-        cam.aspect = vw / h; cam.fov = THREE.MathUtils.clamp(58 * Math.pow(.6 / cam.aspect, .35), 56, 78) + (wide ? 0 : Math.min(16, Math.max(0, s.speed - 5) * 1.05)); cam.updateProjectionMatrix(); // faster looks faster
+        cam.aspect = vw / h; cam.fov = THREE.MathUtils.clamp(58 * Math.pow(.6 / cam.aspect, .35), 56, 78) + (wide ? 0 : Math.min(16, Math.max(0, s.speed - 5) * 1.05) + s.rush * 7); cam.updateProjectionMatrix(); // faster looks faster
         const back = wide ? 58 : 23 + s.back, jolt = wide ? 0 : s.shake * Math.sin(world.race.t * 38) * .22;
         cam.position.set(b.x + sn * back, 0, b.z + cs * back);
         cam.position.y = Math.max(s.eye * .6 + 8 + b.foil * 1.6, waves.height(cam.position.x, cam.position.z, world.race.t) + 3) + jolt;
@@ -126,8 +130,12 @@ export function makeView(canvas) {
         // a rival between the camera and your boat would block the view: leave it out here
         world.look.forEach(({ see: o }, j) => { const dx = o.x - cam.position.x, dz = o.z - cam.position.z, depth = -dx * sn - dz * cs;
           world.bows[j].mesh.visible = world.boats[j].root.visible = wide || j === i || depth < -8 || depth > 19 || Math.abs(dx * cs - dz * sn) > 13; });
-        world.ocean.center(b.x, b.z); world.course.view(b.gate); paint(b, wide);
-        world.spray.scale.value = h * ratio / (2 * Math.tan(cam.fov * Math.PI / 360));
+        world.ocean.center(b.x, b.z); world.course.view(b.gate); paint(b);
+        const goal = world.race.gates[b.gate], { arrow } = world; arrow.visible = this.arrow && !wide && !!goal && !b.finish;
+        if (arrow.visible) { arrow.position.set(0, Math.tan(cam.fov * Math.PI / 360) * 12 * .6, -12).applyMatrix4(cam.matrixWorld);
+          const way = Math.atan2(-(goal.x - b.x), -(goal.z - b.z)); s.way = s.way === undefined ? way : s.way + wrapped(way - s.way) * .14; // glides over to the next gate
+          arrow.quaternion.copy(cam.quaternion).multiply(TILT).multiply(turned.setFromAxisAngle(UP, s.way - s.h)); arrow.scale.setScalar(Math.min(1, cam.aspect / .55) * (.74 + .035 * Math.sin(world.race.t * 5))); }
+        world.air.scale.value = world.spray.scale.value = h * ratio / (2 * Math.tan(cam.fov * Math.PI / 360));
         renderer.clear(); renderer.render(world.scene, cam);
         // where the next gate is on this screen, for the label
         const g = world.race.gates[b.gate];

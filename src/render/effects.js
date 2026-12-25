@@ -117,3 +117,28 @@ export function makeTrails(style, shared, waves, waveGlsl, boats = 3, points = 4
     g.attributes.position.needsUpdate = g.attributes.uv.needsUpdate = true;
   } };
 }
+
+// What floats through the air of a place: petals, blossoms, snow, spume or confetti. It fills a box that travels with the camera.
+const AIR = [ // colours, size, how fast it falls, shape: 0 petal, 1 flake, 2 paper
+  [['#f6a9b8', '#fbd3d6', '#ee8ba0'], .3, 1.1, 0], [['#ff6f61', '#ffd23f', '#fff3dc'], .34, 1, 0], [['#d63f8c', '#f06fae', '#fff'], .28, 1, 0], [['#ffffff', '#f2f6f6', '#dfeaee'], .24, 2.2, 1], [['#fffaf0', '#f3ecd6', '#ffffff'], .2, .3, 1], [['#ffd23f', '#ff5d5d', '#35c4c4'], .3, 1.5, 2]];
+export function makeAir(style, shared, drift) {
+  const [colours, size, fall, shape] = AIR[style.shape ?? 0], N = shape === 1 ? 420 : 240, g = new THREE.BufferGeometry(), scale = { value: 800 };
+  g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: N * 3 }, () => Math.random()), 3));
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, defines: { FORM: shape }, uniforms: { ...shared, uAir: { value: colours.map((c) => new THREE.Color(c)) }, uSize: { value: size }, uScale: scale, uDrift: { value: new THREE.Vector3(drift[0], -fall, drift[1]) } },
+    vertexShader: `uniform float uTime,uSize,uScale; uniform vec3 uDrift,uAir[3]; varying vec3 vC; varying float vR,vA;
+      void main(){ const vec3 B=vec3(76.,24.,76.); vec3 s=position, p=s*B+uDrift*uTime+vec3(sin(uTime*1.3+s.y*40.),0.,cos(uTime*1.1+s.x*40.))*1.1;
+        p.xz=mod(p.xz-cameraPosition.xz+B.xz*.5,B.xz)-B.xz*.5+cameraPosition.xz; p.y=mod(p.y,B.y)+.5;
+        vec4 v=viewMatrix*vec4(p,1.); float d=-v.z; vA=smoothstep(5.,11.,d)*(1.-smoothstep(30.,38.,d)); vC=uAir[int(mod(s.x*97.,3.))]; vR=uTime*(1.5+s.z*2.)+s.y*20.;
+        gl_Position=projectionMatrix*v; gl_PointSize=uSize*(.7+s.z*.7)*uScale/max(d,1.)*2.; }`,
+    fragmentShader: `varying vec3 vC; varying float vR,vA; void main(){ vec2 q=gl_PointCoord*2.-1.; float c=cos(vR),s=sin(vR); q=vec2(c*q.x-s*q.y,s*q.x+c*q.y); q.y/=.35+.65*abs(sin(vR*.7));
+      #if FORM==1
+        q=gl_PointCoord*2.-1.; float m=.55-length(q);
+      #elif FORM==2
+        float m=min(.7-abs(q.x),.4-abs(q.y));
+      #else
+        float m=.62-length(vec2(q.x*1.05,q.y*1.7+q.x*q.x*.5));
+      #endif
+        if(m<0.||vA<.02) discard; gl_FragColor=vec4(vC,vA*smoothstep(0.,.08,m)); }` });
+  const mesh = new THREE.Points(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 5;
+  return { mesh, scale };
+}
