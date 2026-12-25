@@ -54,9 +54,16 @@ Believable to sailors, playable for everyone else.
   - Full speed there, gradually less beside it, and no push at all far off: too open and the sail only flaps, too closed and it only pushes sideways.
   - The wind decides the side. When you tack or gybe, the boom swings across, gives no push meanwhile, and slams hard if the wind is behind you.
   - Nothing shows where the sweet spot is. The crew finds it by feel: the power bar on the TV, the sail filling or flapping, and the sound.
-- **Heel:** wind tips the boat, crew weight holds it. One hull just clear of the water is fastest (up to 20% more). Past about 30° the boat falls by itself and capsizes within a second or two. *Relaxed* softens the wind's push.
-- **Foils:** above about 17 knots the boat rises and gets up to 50% faster. Sharp turns, too much heel or losing speed drop it back in, so wide, early turns pay off.
+- **Goal:** people who know real sailing should do better than people who only know racing games.
+- **Apparent wind:** the arrow on the dial shows the wind the moving boat feels. It swings forward as the boat speeds up, so the sail has to come in, and out again when the boat slows down. (Softened: a quarter of the real effect, so that all sail angles stay in play.)
+- **Heel:** wind tips the boat, crew weight holds it. The upwind hull just clear of the water is fastest. Past about 32° the boat falls by itself. A heeled sail spills wind. *Relaxed* softens the wind's push and the crew helps a little.
+- **Crew weight:** the phone's tilt has a long range (52°). First the crew crosses the deck to the rail, then it hangs outside on the trapeze; the lever grows with distance. Crossing takes a moment, so start before the turn.
+- **Weather helm:** a heeled boat pulls towards the wind (strong in *Sailor*).
+- **Foils:** the boat rises bit by bit from about 13 knots, up to 50% faster at full height, and sinks slowly. Sharp turns cost height, wide ones hardly any. Passing a gate in the air gives a short boost.
+- **Angles:** straight downwind is slow; gybing at about 140° gets there faster. Upwind about 45–50°.
+- **Gusts:** dark patches with white streaks, also on the map, with 1.4 times the wind. They drift downwind; sail through them for speed, and expect the push.
 - **Front sail:** the sail master sets it (2 s) with the wind from behind for a big push. Rolling it in takes 5 s, and towards the wind it only brakes.
+- **Next gates:** the next gate is red, the one after it orange. The screen says which way the course turns after the next gate, and paler arrows on the water lead on to it.
 - **Guides on the water:** green start box and red line before the start, a line and floating arrow at the next gate, moving chevrons along the way, a marked course edge.
 - **Waves:** they slow you going up and carry you going down. Rough seas also rock the boat.
 - **Wind shadow:** sailing close behind another boat's sail costs you wind.
@@ -73,9 +80,9 @@ Believable to sailors, playable for everyone else.
 
 | Race | Course | Wind | Sea |
 |---|---|---|---|
-| 1. Morning breeze | up to a mark and back | light, steady | nearly flat |
-| 2. Fresh afternoon | triangle, fast side-wind legs | medium, clear gusts | choppy |
-| 3. The great wave | zigzag through gates, past the giant breaker | strong, shifting | big swell |
+| 1. Morning breeze | reaching start, one and a half laps of the bay | light, steady | nearly flat |
+| 2. Fresh afternoon | reaching start, S-curves and two climbs upwind | medium, clear gusts | choppy |
+| 3. The great wave | climb to the giant breaker, then a slalom down | strong, shifting | big swell |
 
 Each race should take 3 to 4 minutes.
 

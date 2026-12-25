@@ -23,9 +23,10 @@ export const STYLES = {
   },
 };
 
-// The woodblock look at three times of day, one per race.
+// The woodblock look at three times of day, one per race. glow: strength of the low sun, which stands
+// downwind: it lights the boats from behind you upwind, and glitters on the water when you sail towards it.
 export const MOODS = {
-  morning: { ...STYLES.print, fog: '#ecd9bd', sky: ['#7f9fae', '#e3cdb2', '#f0c7a4'], sea4: ['#2a5a80', '#4a86a5', '#9fc0bd', '#f3ead2'], sun: '#dc6a45' },
-  afternoon: STYLES.print,
-  storm: { ...STYLES.print, fog: '#a9b0a4', fogDist: 400, sky: ['#23364f', '#6d808a', '#c2b893'], sea4: ['#0f2a4c', '#24547f', '#6f99a6', '#efe8d2'], land: '#2c4058', sun: '#a83a2c', sunK: .6 },
+  morning: { ...STYLES.print, light: [.16, .55, .82], glow: 1, tint: '#ffb27a', fog: '#ecd9bd', sky: ['#7f9fae', '#e3cdb2', '#f0c7a4'], sea4: ['#2a5a80', '#4a86a5', '#9fc0bd', '#f3ead2'], sun: '#dc6a45' },
+  afternoon: { ...STYLES.print, light: [.2, .7, .7], glow: .9, tint: '#ffd58a', fog: '#e6d8b0', sky: ['#2f5f88', '#b9ccba', '#f3dca6'], sea4: ['#15406e', '#2c719f', '#86bcbd', '#f5ecd2'], sun: '#e0632f' },
+  storm: { ...STYLES.print, light: [.16, .5, .85], glow: .8, tint: '#ffa35c', fog: '#a9b0a4', fogDist: 400, sky: ['#1f3350', '#6b7f8c', '#dcb98a'], sea4: ['#0f2a4c', '#24547f', '#6f99a6', '#efe8d2'], land: '#2c4058', sun: '#c4452c', sunK: .8 },
 };

@@ -34,7 +34,7 @@ export const sound = {
     list.forEach((b, i) => {
       const v = voices[i], to = (p, x, t = .12) => p.setTargetAtTime(x, now, t), k = Math.min(1, b.speed / 20);
       to(v.water.gain, (.05 + k * .5) * vol * (1 - b.foil * .45)); to(v.low.frequency, 260 + k * 1500);
-      to(v.rush.gain, Math.min(1.6, b.turn * k * 3 + k * k * .5) * vol, .08);
+      to(v.rush.gain, Math.min(1.6, b.turn * k * 3 + k * k * .5 + (b.gust ? .55 : 0)) * vol, .12);
       to(v.flap.gain, b.flap * 2.2 * vol, .06); to(v.fan.frequency, 6 + b.flap * 5 + b.wind * .2);
       to(v.hum.gain, Math.max(0, b.drive - .8) * 5 * (.14 + k * .14) * vol, .35);
       to(v.foil.gain, b.foil * (.012 + k * .03) * vol, .3); to(v.whistle.frequency, 420 + b.speed * 24, .2);
@@ -59,7 +59,7 @@ export const sound = {
   tick() { this.tone(660, .1); },
   beep(high) { this.tone(high ? 988 : 740, high ? .35 : .14, 'square', .12); },
   horn() { for (const f of [220, 277, 330]) this.tone(f, 1.3, 'sawtooth', .12); },
-  gate() { this.tone(587, .18); this.tone(880, .3, 'triangle', .3, .12); },
+  gate(flying) { this.tone(587, .18); this.tone(880, .3, 'triangle', .3, .12); if (flying) { this.tone(1175, .45, 'triangle', .24, .22); this.whoosh(.8, 1); } },
   oops() { this.tone(300, .5, 'triangle', .35, 0, .4); },
   bump() { this.tone(110, .18, 'square', .15, 0, .5); },
   win() { [392, 494, 587, 784].forEach((f, i) => this.tone(f, .5, 'triangle', .3, i * .13)); },

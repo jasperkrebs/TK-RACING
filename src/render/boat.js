@@ -57,7 +57,9 @@ function sailMaterial(style, shared, color, emblem) {
         float sh=smoothstep(.62,.66,vU.x+.06*sin(vU.y*20.)); c*=mix(vec3(1.),mix(uShade,vec3(1.),.62),sh*(MODE==1?.6:.8));
         if(MODE==2) c=mix(c,c*vec3(1.12,1.02,.86),smoothstep(.8,.1,vU.x)*.6);
         vec2 b=min(vU,1.-vU)*vec2(4.5,15.); c=mix(uInk,c,aa(min(b.x,b.y)-.09));
-        gl_FragColor=vec4(finish(c,distance(vW,cameraPosition)),1.); }`,
+        vec3 V=vW-cameraPosition; float s=sunward(V), lit=smoothstep(-.05,.35,abs(dot(normalize(vN),SUN)));
+        c=mix(c,c*vec3(1.08,1.02,.92),uGlow*(1.-s)*lit); c=mix(c,c*vec3(1.16,1.02,.74)+uTint*.14,s*(.55+.45*vU.y));   // the sun shines through the cloth
+        gl_FragColor=vec4(haze(c,length(V),s),1.); }`,
   });
 }
 
@@ -109,6 +111,7 @@ export function makeBoat(style, shared, color, emblem) {
     add(new THREE.CapsuleGeometry(.08, .6, 4, 8), skin, [.25, .75, -.2], c, [0, 0, 1.1]);
     return c;
   });
+  const wires = crew.map((c) => { const w = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 5), flat(shared, dark)); w.position.z = c.position.z; w.visible = false; tilt.add(w); return w; }); // trapeze
   return { root, tilt, boom, crew,
     // sheet: boom angle in radians; luff 0..1 makes the cloth flap; hike 0..1 leans the crew out
     // side: +1 sails to the right, -1 to the left; weight: -1 crew on the left hull .. 1 on the right
@@ -124,8 +127,11 @@ export function makeBoat(style, shared, color, emblem) {
       main.uniforms.uLuff.value = jibMat.uniforms.uLuff.value = luff;
       crew.forEach((c, i) => {
         const w = Math.max(-1, Math.min(1, weight * (i ? 1 : .9)));
-        c.position.x = w * (BEAM + .15); c.position.y = 1.1 - .15 * (1 - w * w); c.scale.x = w > 0 ? -1 : 1;
-        c.rotation.z = -w * (.15 + hike * (.55 + i * .15));
+        const deck = Math.max(-1, Math.min(1, w / .6)), out = Math.max(0, Math.abs(w) - .6) / .4, s = Math.sign(w); // feet on the rail, then hanging outside it
+        c.position.x = deck * (BEAM + .3); c.position.y = 1.1 - .15 * (1 - deck * deck); c.scale.x = w > 0 ? -1 : 1;
+        c.rotation.z = -deck * (.1 + hike * .3) - s * out * (1.0 + i * .08);
+        const wire = wires[i], lean = c.rotation.z, hx = c.position.x - Math.sin(lean) * 1.1, hy = c.position.y + Math.cos(lean) * 1.1, dx = -hx, dy = 13 - hy;
+        wire.visible = out > .05; wire.position.set(hx + dx / 2, hy + dy / 2, c.position.z / 2 - .5); wire.scale.y = Math.hypot(dx, dy); wire.rotation.z = -Math.atan2(dx, dy);
       });
     } };
 }
