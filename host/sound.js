@@ -28,7 +28,7 @@ export const sound = {
         const water = gain(pan), rush = gain(pan), flap = gain(pan), beat = gain(flap, .5), hum = gain(pan), foil = gain(pan);
         const f = CHORD[i], whip = gain(beat.gain, .5), fan = osc('square', 7.5 + i * .4, whip);
         const oscs = [fan, osc('sine', f, hum), osc('triangle', f * 1.5, gain(hum, .35)), osc('sine', f * 2.005, gain(hum, .4))], whistle = osc('sine', 500, foil);
-        return { pan, water, rush, flap, hum, foil, fan, whistle, osc: [...oscs, whistle], low: filter('lowpass', 500, .4, water), hiss: filter('highpass', 1500, .5, rush), cloth: filter('bandpass', 750, .8, beat), sweet: false, last: -9 };
+        return { tuned: oscs.slice(1), pan, water, rush, flap, hum, foil, fan, whistle, osc: [...oscs, whistle], low: filter('lowpass', 500, .4, water), hiss: filter('highpass', 1500, .5, rush), cloth: filter('bandpass', 750, .8, beat), sweet: false, last: -9 };
       });
     }
     list.forEach((b, i) => {
@@ -36,7 +36,7 @@ export const sound = {
       to(v.water.gain, (.05 + k * .5) * vol * (1 - b.foil * .45)); to(v.low.frequency, 260 + k * 1500);
       to(v.rush.gain, Math.min(1.6, b.turn * k * 3 + k * k * .5 + (b.gust ? .55 : 0)) * vol, .12);
       to(v.flap.gain, b.flap * 2.2 * vol, .06); to(v.fan.frequency, 6 + b.flap * 5 + b.wind * .2);
-      to(v.hum.gain, Math.max(0, b.drive - .8) * 5 * (.14 + k * .14) * vol, .35);
+      to(v.hum.gain, Math.pow(Math.max(0, (b.drive - .4) / .6), 2) * (.14 + k * .14) * vol, .12); for (const o of v.tuned) to(o.detune, -350 * (1 - Math.min(1, b.drive)), .08); // the hum rises to its note as the sail finds its angle
       to(v.foil.gain, b.foil * (.012 + k * .03) * vol, .3); to(v.whistle.frequency, 420 + b.speed * 24, .2);
       const sweet = b.drive > .9; // the moment the wind catches the sail
       if (sweet && !v.sweet && now - v.last > 3 && b.speed > 2) { v.last = now; this.tone(CHORD[i], .5, 'sine', .16); this.tone(CHORD[i] * 1.5, .7, 'sine', .14, .09); this.tone(CHORD[i] * 2, 1, 'sine', .12, .18); }
@@ -70,6 +70,7 @@ export const sound = {
   beep(high) { this.tone(high ? 988 : 740, high ? .35 : .14, 'square', .12); },
   horn() { for (const f of [220, 277, 330]) this.tone(f, 1.3, 'sawtooth', .12); },
   gate(flying) { this.tone(587, .18); this.tone(880, .3, 'triangle', .3, .12); if (flying) { this.tone(1175, .45, 'triangle', .24, .22); this.whoosh(.8, 1); } },
+  clean() { this.tone(659, .2, 'triangle', .26); this.tone(988, .4, 'triangle', .26, .09); this.whoosh(.7, 1); },
   oops() { this.tone(300, .5, 'triangle', .35, 0, .4); },
   bump() { this.tone(110, .18, 'square', .15, 0, .5); },
   win() { [392, 494, 587, 784].forEach((f, i) => this.tone(f, .5, 'triangle', .3, i * .13)); },

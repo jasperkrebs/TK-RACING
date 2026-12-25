@@ -8,6 +8,7 @@ export const wrap = (a) => a - 2 * PI * Math.round(a / (2 * PI));
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
+const SHOVE = 1.8;                 // how directly the boat answers when the crew moves
 export const NO_GO = 38 * DEG;   // no drive closer to the wind than this
 const TIP = .56;                 // radians of heel where the boat starts to fall by itself
 const CAPSIZE = 1.0;             // no way back
@@ -80,7 +81,7 @@ export class Race {
     this.boats = Array.from({ length: teams }, (_, i) => {
       const mid = i - (teams - 1) / 2, c = mid * Math.min(34, 100 / teams), g = this.gates[0], back = -62 - (i % 3) * 16, x = g.normal[0] * back + g.side[0] * c, z = g.normal[1] * back + g.side[1] * c, h = wrap(g.heading + PI);
       return { i, x, z, h, v: 3, heel: 0, heelV: 0, side: 1, sheet: .4, weight: 0, steer: 0, gate: 0, place: i + 1, finish: 0, time: null,
-        early: 0, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0, boom: .5, swing: 1, drive: 0, front: 0, frontWanted: false, kite: 0, foil: 0, foiling: false, level: 0, good: 0, stuck: 0,
+        early: 0, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0, boom: .5, swing: 1, drive: 0, front: 0, frontWanted: false, kite: 0, foil: 0, foiling: false, level: 0, good: 0, stuck: 0, arc: 0, arcWay: 0, arcFoil: 0, arcWind: 9, cleanAt: -9, cleans: 0,
         lane: c, aim: mid * Math.min(3, 12 / teams), going: false, boost: 0, tack: 1, wobble: random() * 9, topSpeed: 0, capsizes: 0, rel: PI / 2, awa: PI / 2, zig: 48 * DEG, gustK: 1, inGust: false, waveRoll: 0, route: h, zigzag: false };
     });
     this.rank();
@@ -169,16 +170,24 @@ export class Race {
     if (!b.off && out > 0) this.events.push({ type: 'off', boat: b.i });
     b.off = out > 0;
     if (out > 35) steer = clamp(-wrap(this.headingTo(b, ...this.world((u0 + u1) / 2, (c0 + c1) / 2)) - b.h) * 2, -1, 1);
-    b.steer += (steer - b.steer) * (1 - Math.exp(-dt * 9));
+    b.steer += (steer - b.steer) * (1 - Math.exp(-dt * 14));
     const turn = b.capsized ? 0 : b.steer * (.34 + .66 * clamp(b.v / 6)) * (.82 - .16 * b.foil);
     // weather helm: a boat that lies over pulls towards the wind
     const pullUp = b.capsized ? 0 : clamp(b.heel, -.7, .7) * clamp(b.v / 6) * (1 - .4 * b.foil) * (sailor ? .16 : .04);
     b.h = wrap(b.h - (turn - pullUp) * dt);
+    // a long turn that keeps its height is a clean one: the boat gets a push on the way out.
+    // Through the wind every boat sinks; there it has to be brisk enough not to come off the foils.
+    const way = b.capsized || Math.abs(b.steer) < .18 ? 0 : Math.sign(b.steer);
+    if (way !== b.arcWay) {
+      if (b.arcWay && b.human && !b.capsized && b.arc > 55 * DEG && b.arcFoil > (b.arcWind < 12 * DEG ? .2 : .6) && this.t - b.cleanAt > 5) { b.cleanAt = this.t; b.cleans++; b.boost = Math.max(b.boost, 1.2); this.events.push({ type: 'clean', boat: b.i }); }
+      b.arcWay = way; b.arc = 0; b.arcFoil = b.foil; b.arcWind = twa;
+    }
+    b.arc += Math.abs(turn) * dt; b.arcFoil = Math.min(b.arcFoil, b.foil); b.arcWind = Math.min(b.arcWind, twa);
 
     // --- sail trim, by the wind the moving boat feels
     b.awa = apparent(rel, b.wind, b.v); const awa = Math.abs(b.awa), best = bestSheet(awa);
     const wish = ctl.sail === 'human' ? clamp(ctl.sheet) : clamp(best + Math.sin(this.t * .37 + b.wobble) * .05 + Math.max(0, Math.abs(b.heel) - .4) * 2.2);
-    b.sheet += clamp(wish - b.sheet, -dt * 1.3, dt * 1.3);
+    b.sheet += clamp(wish - b.sheet, -dt * 3.6, dt * 3.6);
     b.trim = b.sheet - best;                             // - too tight, + too loose
     const set = b.sheet * PI / 2;
     b.boom = Math.min(set, Math.max(awa, 4 * DEG));      // it cannot be blown further than the wind points
@@ -200,7 +209,10 @@ export class Race {
     const ideal = unlever(b.side * (LEVEL - push) / WEIGHT);
     // in relaxed mode the crew also shifts a little by itself, against the way the boat is tipping
     const lean = ctl.sail === 'human' ? clamp(ctl.weight - (sailor ? 0 : Math.sign(b.heel) * .3 * smooth(.38, .7, Math.abs(b.heel))), -1, 1) : ideal;
-    b.weight += (lean - b.weight) * (1 - Math.exp(-dt * 4));      // people need a moment to cross the boat
+    // people need a moment to cross the boat, but the boat feels their push right away
+    const stood = lever(b.weight); b.weight += (lean - b.weight) * (1 - Math.exp(-dt * 8));
+    const shove = (lever(b.weight) - stood) * WEIGHT * Math.cos(b.heel) * SHOVE;
+    if (!b.capsized) b.heelV += shove * (shove * b.heel < 0 ? 1 : .4);   // in full only where it helps the boat up: a mistake leaves time to react
     const f = [-Math.sin(b.h), -Math.cos(b.h)], r = [Math.cos(b.h), -Math.sin(b.h)], H = (a, s) => this.height(b.x + f[0] * a + r[0] * s, b.z + f[1] * a + r[1] * s, this.t);
     b.waveRoll = Math.atan2(H(0, -2.2) - H(0, 2.2), 4.4);
     const slope = (H(5, 0) - H(-4.5, 0)) / 9.5;

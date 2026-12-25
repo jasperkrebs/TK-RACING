@@ -53,7 +53,7 @@ export function makeView(canvas) {
         const s = views[i], b = s.see, was = real.was; Object.assign(b, real);
         if (was && !real.capsized) for (const k in was) b[k] = k === 'h' ? was.h + turnTo(was.h, real.h) * part : was[k] + (real[k] - was[k]) * part;
         else if (was) for (const k of ['x', 'z', 'heel']) b[k] = was[k] + (real[k] - was[k]) * part;
-        s.lead = (s.lead ?? 0) + (b.steer * .2 - (s.lead ?? 0)) * near(2.5); const f = [-Math.sin(b.h), -Math.cos(b.h)], r = [Math.cos(b.h), -Math.sin(b.h)];
+        s.lead = (s.lead ?? 0) + (b.steer * .32 - (s.lead ?? 0)) * near(4); const f = [-Math.sin(b.h), -Math.cos(b.h)], r = [Math.cos(b.h), -Math.sin(b.h)];
         const at = (a, c) => waves.height(b.x + f[0] * a + r[0] * c, b.z + f[1] * a + r[1] * c, t), bow = at(5, 0), stern = at(-4.5, 0), y = (bow + stern + at(0, -2.2) + at(0, 2.2)) / 4 * (1 - b.foil * .65);
         if (!s.ready) { s.y = s.eye = y; s.v = b.v; s.ready = true; }
         // the boat has weight: it bounces on the water, lifts its bows when it surges and digs them in when it slows down
@@ -63,7 +63,7 @@ export function makeView(canvas) {
           s.vy += ((y - s.y) * 52 - s.vy * 8.5) * h; s.y += s.vy * h; s.vp += ((lift - s.pitch) * 44 - s.vp * 7.5) * h; s.pitch += s.vp * h;
           s.vf += (((b.capsized ? .3 : b.drive) - s.fill) * 130 - s.vf * 9) * h; s.fill += s.vf * h;   // the cloth snaps full and springs back
         }
-        s.speed = (s.speed ?? b.v) + (b.v - (s.speed ?? b.v)) * near(1.5); s.h += turnTo(s.h, b.h) * near(3.2); s.eye += (s.y - s.eye) * near(3);
+        s.speed = (s.speed ?? b.v) + (b.v - (s.speed ?? b.v)) * near(1.5); s.h += turnTo(s.h, b.h) * near(3.8); s.eye += (s.y - s.eye) * near(3);
         s.back += (Math.max(-2, Math.min(4, s.acc * .8)) - s.back) * near(2.2); s.shake *= Math.exp(-dt * 5); s.pulse *= Math.exp(-dt * 3); s.ring += dt;
         // on its side, the boat floats on one hull
         const over = Math.min(1, Math.max(0, (Math.abs(b.heel) - .5) / .9)), boat = world.boats[i], base = s.y + .12 + b.foil * 2.05 + Math.sin(t * 1.7 + i) * .1 * b.foil;
@@ -122,7 +122,7 @@ export function makeView(canvas) {
         const back = wide ? 58 : 23 + s.back, jolt = wide ? 0 : s.shake * Math.sin(world.race.t * 38) * .22;
         cam.position.set(b.x + sn * back, 0, b.z + cs * back);
         cam.position.y = Math.max(s.eye * .6 + 8 + b.foil * 1.6, waves.height(cam.position.x, cam.position.z, world.race.t) + 3) + jolt;
-        cam.lookAt(look.set(b.x - Math.sin(s.h - s.lead) * 14, s.eye * .5 + (wide ? 5.5 : 4.6) + jolt * .5, b.z - Math.cos(s.h - s.lead) * 14)); if (!wide) cam.rotateZ(-s.lead * .3); cam.updateMatrixWorld();
+        cam.lookAt(look.set(b.x - Math.sin(s.h - s.lead) * 14, s.eye * .5 + (wide ? 5.5 : 4.6) + jolt * .5, b.z - Math.cos(s.h - s.lead) * 14)); if (!wide) cam.rotateZ(-s.lead * .19); cam.updateMatrixWorld();
         // a rival between the camera and your boat would block the view: leave it out here
         world.look.forEach(({ see: o }, j) => { const dx = o.x - cam.position.x, dz = o.z - cam.position.z, depth = -dx * sn - dz * cs;
           world.bows[j].mesh.visible = world.boats[j].root.visible = wide || j === i || depth < -8 || depth > 19 || Math.abs(dx * cs - dz * sn) > 13; });
