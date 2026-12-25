@@ -71,7 +71,7 @@ function drawSail() {
   $('boom').setAttribute('transform', `rotate(${-out.sheet * 90 * boat.swing})`);
   $('cloth').setAttribute('d', `M0 0Q${boat.swing * 30} 50 0 98`);
   boat.lean = (boat.lean ?? 0) + (boat.heel - (boat.lean ?? 0)) * .3;
-  $('hulls').setAttribute('transform', `rotate(${boat.lean * 57.3})`); $('hulls').style.fill = Math.abs(boat.lean) > .5 ? '#ffb4a6' : '';
+  $('hulls').setAttribute('transform', `rotate(${boat.lean * 57.3})`); $('hulls').style.fill = Math.abs(boat.lean) > .5 ? '#ffb4a6' : boat.level ? '#9be0a8' : '';
   const f = $('front'); f.firstElementChild.style.transform = `scaleX(${boat.front})`; f.classList.toggle('bad', boat.brakes);
   const text = out.front ? (boat.front < .98 ? L('Front sail opening…', 'Vorsegel geht auf…') : L('Roll in front sail (5 s)', 'Vorsegel einrollen (5 s)')) : boat.front > .02 ? L('Rolling in…', 'Rollt ein…') : L('Set front sail (2 s)', 'Vorsegel setzen (2 s)');
   if (f.lastElementChild.textContent !== text) f.lastElementChild.textContent = text;
@@ -81,7 +81,7 @@ for (const n of ['touchmove', 'gesturestart', 'dblclick', 'contextmenu']) docume
 
 const HOW = {
   helm: L('You steer: turn the phone like a steering wheel. Turn wide and early to stay high on the foils, and pass gates in the air for a boost. Dark, streaky water is a gust: aim for it.', 'Du steuerst: Dreh das Handy wie ein Lenkrad. Fahr weite Kurven, dann bleibt ihr oben auf den Foils, und nimm Tore im Flug für extra Schub. Dunkles Wasser mit Streifen ist eine Böe: hindurch!'),
-  sail: L('Sail: drag the boom to the angle where the power bar on the TV fills up. Weight: tilt the phone to lift one hull just out of the water, that is fastest. Tilt past the marks and the crew hangs outside the boat, with much more leverage. The faster you go, the further in the sail belongs. Front sail: only with the wind from behind, and roll it in before you turn.', 'Segel: Zieh den Baum in den Winkel, bei dem der Kraftbalken im Fernseher voll wird. Gewicht: Kipp das Handy, bis ein Rumpf knapp aus dem Wasser kommt, so seid ihr am schnellsten. Über die Striche hinaus hängt die Crew im Trapez und hat viel mehr Hebel. Je schneller ihr seid, desto dichter muss das Segel. Vorsegel: nur bei Wind von hinten, und vor der Kurve einrollen.'),
+  sail: L('Sail: drag the boom to the angle where the power bar on the TV fills up. Weight: tilt the phone against the wind to keep the boat upright. An upright sail catches much more wind; the little boat turns green. Tilt past the marks and the crew hangs outside the boat, with much more leverage. The faster you go, the further in the sail belongs. Front sail: only with the wind from behind, and roll it in before you turn.', 'Segel: Zieh den Baum in den Winkel, bei dem der Kraftbalken im Fernseher voll wird. Gewicht: Kipp das Handy gegen den Wind und halte das Boot aufrecht. Ein aufrechtes Segel fängt viel mehr Wind; das kleine Boot wird grün. Über die Striche hinaus hängt die Crew im Trapez und hat viel mehr Hebel. Je schneller ihr seid, desto dichter muss das Segel. Vorsegel: nur bei Wind von hinten, und vor der Kurve einrollen.'),
 };
 $('wheel').firstElementChild.innerHTML = Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${i * 45})"><path d="M-4 0H4V-88H-4Z"/><rect x="-7" y="-98" width="14" height="30" rx="7"/></g>`).join('') + '<circle r="62" fill="none" stroke="currentColor" stroke-width="15"/><circle r="17"/><path d="M-6-62H6V-46H-6Z" fill="#cf3f2a"/>';
 $('wheel').style.fill = 'currentColor';
@@ -99,7 +99,7 @@ function render() {
     if (bad && buzzed !== s.hint) navigator.vibrate?.(80); buzzed = bad ? s.hint : null;
     for (const h of all('.hint')) { h.textContent = mine && s.hint ? HINTS[s.hint] : ''; h.classList.toggle('bad', bad); }
     for (const h of all('.top')) h.textContent = `${t.name} · ${ROLES[seat.role]} · ${s.clock < 0 ? `${L('Start in', 'Start in')} ${Math.ceil(-s.clock)}` : ordinal(s.place)}`;
-    Object.assign(boat, { rel: s.rel, side: s.side, heel: s.heel, front: s.front, brakes: s.hint === 'front' });
+    Object.assign(boat, { rel: s.rel, side: s.side, heel: s.heel, level: s.level, front: s.front, brakes: s.hint === 'front' });
     if (s.righting != null) out.front = false;
     return;
   }
