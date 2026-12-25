@@ -30,13 +30,20 @@ export function makeSky(style, shared, around = false) {
       #else
         #ifdef AROUND
         // downwind, opposite the mountain: a big red sun over open water, and clouds of its own
-        vec2 q=vec2(a-sign(a)*3.14159,e); float disc=aa(.115-length(q-vec2(0.,.17)));
-        c=mix(c,uSun,disc*uSunK);
+        vec2 q=vec2(a-sign(a)*3.14159,e); float sd=length(q-vec2(0.,.17)), disc=aa(.115-sd);
+        // a wide glow in soft printed steps, strongest along the horizon
+        float g=exp(-length((q-vec2(0.,.1))*vec2(.75,1.5))*2.1)*uGlow; c=mix(c,uTint,mix(g,floor(g*7.+noise(p*6.)*.6)/7.,.45)*.95);
+        c=mix(c,vec3(1.,.93,.78),aa(.135-sd)*uGlow*.55);
+        c=mix(c,mix(uSun,uTint,smoothstep(-.1,.13,q.y-.17)*.55*uGlow),disc*uSunK);
         float cl=max(bars(p,1.),bars(q,31.))*.8;
         #else
         float cl=bars(p,1.)*.8;
         #endif
-        c=mix(c,mix(uFoam,uS[2],.25),cl);
+        vec3 cc=mix(uFoam,uS[2],.25);
+        #ifdef AROUND
+        cc=mix(cc,mix(uTint,vec3(1.),.35),g*.9);
+        #endif
+        c=mix(c,cc,cl);
         // the mountain: concave slopes, small flat top, ragged snow line
         float x=abs(a-(.03)); float H=.205*pow(max(0.,1.-max(x-.02,0.)/.42),2.3);
         float hill=.03*noise(vec2(a*9.,4.))+.018*noise(vec2(a*31.,2.));

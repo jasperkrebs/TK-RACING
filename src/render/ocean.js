@@ -25,7 +25,7 @@ export function makeOcean(style, shared, waves, opts = {}) {
   const gusts = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 1, 0)); // x, z, radius, strength; the race fills these
   const boats = Array.from({ length: opts.boats ?? 3 }, () => new THREE.Vector4()); // x, z, heading, speed 0..1
   // what is painted on the water; the race view sets this for every boat
-  const paint = { uBox: { value: new THREE.Vector4() }, uStart: { value: new THREE.Vector3() }, uGate: { value: new THREE.Vector4() }, uGateInfo: { value: new THREE.Vector2() },
+  const paint = { uBox: { value: new THREE.Vector4() }, uStart: { value: new THREE.Vector4() }, uAfter: { value: new THREE.Vector4() }, uGate: { value: new THREE.Vector4() }, uGateInfo: { value: new THREE.Vector2() },
     uPath: { value: new THREE.Vector4() }, uEnd: { value: new THREE.Vector2() }, uPaint: { value: ['#cf3f2a', '#e0a030', '#4d9a68'].map(rgb) } };
   const mat = new THREE.ShaderMaterial({
     defines: { MODE: style.mode, BOATS: boats.length, ...(opts.gusts && { GUSTS: 1 }) },
@@ -47,7 +47,7 @@ export function makeOcean(style, shared, waves, opts = {}) {
         return f; }
 
     #ifdef GUSTS
-      uniform vec4 uBox,uGate,uPath; uniform vec2 uEnd,uGateInfo; uniform vec3 uStart; uniform vec3 uPaint[3];
+      uniform vec4 uBox,uGate,uPath,uStart,uAfter; uniform vec2 uEnd,uGateInfo; uniform vec3 uPaint[3];
       // one leg of the guide line: chevrons running towards the goal
       float chevrons(vec2 p,vec2 a,vec2 b,float skip){ vec2 d=b-a; float L=length(d); if(L<4.) return 0.; d/=L; vec2 q=p-a; float s=dot(q,d),l=abs(q.x*d.y-q.y*d.x);
         float f=fract((s+l*.95)/13.-uTime*1.1), w=fwidth((s+l)/13.)+.01; if(w>.6) return 0.;
@@ -60,17 +60,18 @@ export function makeOcean(style, shared, waves, opts = {}) {
         float hatch=aa(abs(fract((k.x+k.y)/9.)-.5)-.25);
         col=mix(col,mix(col,uInk,.55),aa(out1)*(.35+.4*hatch));
         col=mix(col,gold,aa(1.1-abs(out1))*.95);
-        if(uStart.x>.5){ // before and just after the start
-          float line=aa(1.5-abs(k.x))*aa(uStart.y-abs(k.y)); vec3 lc=uStart.x<1.5?red:go;
-          if(uStart.x<1.5){ float box=step(uBox.x,k.x)*step(k.x,0.)*step(out1,0.);
-            col=mix(col,mix(col,cream,.55),box*aa(abs(fract((k.x-k.y)/16.)-.5)-.38)*.9); col=mix(col,go,box*.42);
-            float side=step(0.,k.x)*step(k.x,26.)*aa(uStart.y-abs(k.y)); col=mix(col,red,side*(.3+.35*hatch)); }
-          col=mix(col,cream,aa(2.6-abs(k.x))*aa(uStart.y+1.-abs(k.y))); col=mix(col,lc,line);
+        if(uStart.x>.5){ // before and just after the start; n = across the line, m = along it
+          float n=dot(p,uStart.zw), m=dot(p,vec2(-uStart.w,uStart.z)), line=aa(1.5-abs(n))*aa(uStart.y-abs(m)); vec3 lc=uStart.x<1.5?red:go;
+          if(uStart.x<1.5){ float box=step(n,0.)*step(out1,0.);
+            col=mix(col,mix(col,cream,.55),box*aa(abs(fract((n-abs(m))/22.-uTime*.25)-.5)-.38)*.9); col=mix(col,go,box*.42);
+            float side=step(0.,n)*step(n,26.)*aa(uStart.y-abs(m)); col=mix(col,red,side*(.3+.35*hatch)); }
+          col=mix(col,cream,aa(2.6-abs(n))*aa(uStart.y+1.-abs(m))); col=mix(col,lc,line);
         }
         if(uGateInfo.y>.5){ vec2 q=p-uGate.xy; float a=dot(q,uGate.zw), b=dot(q,vec2(-uGate.w,uGate.z)); float in1=aa(uGateInfo.x-abs(a));
           if(uGateInfo.y>1.5){ float ch=mod(floor(a/2.5)+floor(b/2.5),2.); col=mix(col,mix(uInk,cream,ch),aa(5.-abs(b))*in1); }
           else { col=mix(col,cream,aa(2.4-abs(b))*in1); col=mix(col,red,aa(1.5-abs(b))*in1); } }
         float g=max(chevrons(p,uPath.xy,uPath.zw,9.),chevrons(p,uPath.zw,uEnd,0.));
+        col=mix(col,cream,chevrons(p,uAfter.xy,uAfter.zw,12.)*.42);   // and on to the gate after that
         return mix(col,cream,g*.88);
       }
     #endif
@@ -83,7 +84,7 @@ export function makeOcean(style, shared, waves, opts = {}) {
         float warp=fbm(vP*.07+uTime*.02);
         float gust=smoothstep(.56,.72,fbm(vP*.014-uTravel*uTime*.09));
       #ifdef GUSTS
-        gust=0.; for(int i=0;i<10;i++){ vec4 g=uGusts[i]; if(g.w>0.) gust=max(gust,g.w*(1.-smoothstep(.6,1.,length(vW.xz-g.xy)/g.z+(warp-.5)*.5))); }
+        gust=0.; for(int i=0;i<10;i++){ vec4 g=uGusts[i]; if(g.w>0.){ vec2 e=vW.xz-g.xy; gust=max(gust,g.w*(1.-smoothstep(.72,1.,length(vec2(dot(e,uTravel)/1.6,dot(e,vec2(-uTravel.y,uTravel.x))))/g.z+(warp-.5)*.4))); } }
       #endif
         vec2 ce=cells(vP*.75+warp*2.,uTime*.7), cb=cells(vP*.2+warp,uTime*.4);
         float crest=h*1.15+(1.-wn.w)*.55;
@@ -103,10 +104,28 @@ export function makeOcean(style, shared, waves, opts = {}) {
         col=mix(col,mix(uC[2],uC[3],.35),st*on*.95); col=mix(col,uC[1],inner*on*.8);
         float thin=abs(fract(along/3.4+warp*3.)-.5)*2.;
         col=mix(col,uC[0],(1.-smoothstep(.0,.1,thin-.02))*(1.-on)*near*.55);
-        col=mix(col,uC[0]*.8,gust*.55);
+        float sun=sunward(-V);
+        if(uGlow>0.){
+          vec3 n=normalize(N+vec3(noise(vP*.8+uTime*.7)-.5,0.,noise(vP*.8-uTime*.6+9.)-.5)*.4*near), R=reflect(-V,n);
+          float fres=pow(1.-max(dot(n,V),0.),3.); col=mix(col,mix(uSky,uTint,sun*.7),floor(clamp(fres,0.,1.)*5.+.5)/5.*.42);  // sky in the water, in flat steps
+          col=mix(col,mix(uC[2],vec3(.45,.85,.72),.6),smoothstep(.12,.85,h+face*.3)*(.18+.6*sun)*near*uGlow);               // light through the crests
+          // the road of light towards the sun, and its sparks
+          float road=pow(max(dot(normalize(vec3(R.x*1.5,max(R.y,0.)*.35,R.z)),normalize(vec3(0.,.06,1.))),0.),26.)*uGlow;
+          col=mix(col,uTint,floor(road*4.+.5)/4.*.42);
+          float dash=noise(vec2(vP.x*.55+warp*3.,vP.y*1.9-uTime*.8))*.7+noise(vP*vec2(1.3,3.1)+uTime*.9)*.3;
+          col=mix(col,vec3(1.,.95,.8),aa(dash+road*.5-.93)*(1.-smoothstep(300.,700.,d)));
+          // boats throw the shadow of their sails away from the sun
+          float shade=0.; for(int i=0;i<BOATS;i++){ vec2 q=vW.xz-uBoats[i].xy; float b=-q.y+2.+(warp-.5)*3.; if(b>0.&&b<30.) shade=max(shade,aa((1.-b/30.)*3.4+.2-abs(q.x+b*.1+(warp-.5)*2.))); }
+          col=mix(col,col*vec3(.5,.6,.78),shade*.75);
+        }
+        col=mix(col,uC[0]*.62,gust*.78*(1.-sun*.35));
         // cat's paws: fine ripples running across the wind
         float rp=abs(fract(along*1.1+noise(vP*vec2(.5,.5))*2.)-.5)*2.;
-        col=mix(col,uC[2],(1.-smoothstep(.1,.2+fwidth(along)*2.,rp))*gust*near*.7);
+        col=mix(col,uC[2],(1.-smoothstep(.1,.2+fwidth(along)*2.,rp))*gust*near*.8);
+      #ifdef GUSTS
+        // rushes: long white strokes racing downwind through the patch
+        float ru=noise(vec2(across*2.4,along*.075-uTime*1.5)); col=mix(col,uC[3],aa(ru-.79)*gust*(1.-smoothstep(160.,420.,d))*.85);
+      #endif
         col=mix(col,uInk,aa(foam+.075)*(1.-aa(foam))*near);
         vec3 fc=mix(uC[3],uC[2],aa(ce.x-.47)*aa(.16-foam)*near*.8);
         col=mix(col,fc,aa(foam));
@@ -149,7 +168,7 @@ export function makeOcean(style, shared, waves, opts = {}) {
       #ifdef GUSTS
         col=painted(col,vW.xz,d);
       #endif
-        gl_FragColor=vec4(finish(col,d),1.);
+        gl_FragColor=vec4(haze(col,d,sunward(-V)),1.);
       }`,
   });
   const mesh = new THREE.Mesh(ringGrid(210, 300, .6, 2600), mat);

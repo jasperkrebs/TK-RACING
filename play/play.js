@@ -70,7 +70,7 @@ function drawSail() {
   $('wind').setAttribute('transform', `rotate(${-boat.seen * 180 / Math.PI})`);
   $('boom').setAttribute('transform', `rotate(${-out.sheet * 90 * boat.swing})`);
   $('cloth').setAttribute('d', `M0 0Q${boat.swing * 30} 50 0 98`);
-boat.lean = (boat.lean ?? 0) + (boat.heel - (boat.lean ?? 0)) * .3;
+  boat.lean = (boat.lean ?? 0) + (boat.heel - (boat.lean ?? 0)) * .3;
   $('hulls').setAttribute('transform', `rotate(${boat.lean * 57.3})`); $('hulls').style.fill = Math.abs(boat.lean) > .5 ? '#ffb4a6' : '';
   const f = $('front'); f.firstElementChild.style.transform = `scaleX(${boat.front})`; f.classList.toggle('bad', boat.brakes);
   const text = out.front ? (boat.front < .98 ? L('Front sail opening…', 'Vorsegel geht auf…') : L('Roll in front sail (5 s)', 'Vorsegel einrollen (5 s)')) : boat.front > .02 ? L('Rolling in…', 'Rollt ein…') : L('Set front sail (2 s)', 'Vorsegel setzen (2 s)');
@@ -80,8 +80,8 @@ $('shake').addEventListener('pointerdown', () => { tilt.shakes++; });
 for (const n of ['touchmove', 'gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(n, (e) => { if (['helm', 'sail', 'shake'].includes(document.body.dataset.screen)) e.preventDefault(); }, { passive: false });
 
 const HOW = {
-  helm: L('You steer: turn the phone like a steering wheel. Turn wide and early: sharp turns drop the boat off its foils.', 'Du steuerst: Dreh das Handy wie ein Lenkrad. Fahr weite Kurven und plan sie früh: Bei scharfen Kurven fällt das Boot von den Foils.'),
-  sail: L('Sail: drag the boom to the angle where the power bar on the TV fills up. Weight: tilt the phone to lift one hull just out of the water, that is fastest. Front sail: only with the wind from behind, and roll it in before you turn.', 'Segel: Zieh den Baum in den Winkel, bei dem der Kraftbalken im Fernseher voll wird. Gewicht: Kipp das Handy, bis ein Rumpf knapp aus dem Wasser kommt, so seid ihr am schnellsten. Vorsegel: nur bei Wind von hinten, und vor der Kurve einrollen.'),
+  helm: L('You steer: turn the phone like a steering wheel. Turn wide and early to stay high on the foils, and pass gates in the air for a boost. Dark, streaky water is a gust: aim for it.', 'Du steuerst: Dreh das Handy wie ein Lenkrad. Fahr weite Kurven, dann bleibt ihr oben auf den Foils, und nimm Tore im Flug für extra Schub. Dunkles Wasser mit Streifen ist eine Böe: hindurch!'),
+  sail: L('Sail: drag the boom to the angle where the power bar on the TV fills up. Weight: tilt the phone to lift one hull just out of the water, that is fastest. Tilt past the marks and the crew hangs outside the boat, with much more leverage. The faster you go, the further in the sail belongs. Front sail: only with the wind from behind, and roll it in before you turn.', 'Segel: Zieh den Baum in den Winkel, bei dem der Kraftbalken im Fernseher voll wird. Gewicht: Kipp das Handy, bis ein Rumpf knapp aus dem Wasser kommt, so seid ihr am schnellsten. Über die Striche hinaus hängt die Crew im Trapez und hat viel mehr Hebel. Je schneller ihr seid, desto dichter muss das Segel. Vorsegel: nur bei Wind von hinten, und vor der Kurve einrollen.'),
 };
 $('wheel').firstElementChild.innerHTML = Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${i * 45})"><path d="M-4 0H4V-88H-4Z"/><rect x="-7" y="-98" width="14" height="30" rx="7"/></g>`).join('') + '<circle r="62" fill="none" stroke="currentColor" stroke-width="15"/><circle r="17"/><path d="M-6-62H6V-46H-6Z" fill="#cf3f2a"/>';
 $('wheel').style.fill = 'currentColor';
@@ -118,8 +118,8 @@ setInterval(() => { // 30 times a second: read the phone, tell the computer
   if (!room) return;
   const ease = (from, to) => from + (to - from) * .3;
   const w = wheelAngle(), l = leanAngle();
-  out.steer = touch ? ease(out.steer, held.steer) : w === null || centre.helm === null ? out.steer * .9 : shape(w, centre.helm, 50);
-  out.weight = touch ? ease(out.weight, held.weight) : l === null || centre.sail === null ? out.weight * .9 : shape(l, centre.sail, 26);
+  out.steer = touch ? ease(out.steer, held.steer) : w === null || centre.helm === null ? out.steer * .9 : shape(w, centre.helm, 58);
+  out.weight = touch ? ease(out.weight, held.weight) : l === null || centre.sail === null ? out.weight * .9 : ease(out.weight, shape(l, centre.sail, 52));
   const r = (v) => Math.round(v * 1000) / 1000;
   room.send({ t: 'in', q: ++q, s: r(out.steer), m: r(out.sheet), w: r(out.weight), k: tilt.shakes, f: +out.front });
   $('wheel').firstElementChild.setAttribute('transform', `rotate(${out.steer * 80})`);

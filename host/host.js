@@ -84,7 +84,7 @@ setInterval(() => { // tell every phone what to show
     if (!p.conn?.open) continue;
     const b = p.seat && phase === 'sail' ? race.boats[p.seat.boat] : null;
     p.conn.send({ t: 's', phase, seat: p.seat, mate: matePlayer(p)?.name ?? null, ready: !!p.ready, round, look: RACES[round]?.id,
-      points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, rel: b.rel, side: b.side, front: b.front, drive: b.drive, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel }) });
+      points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, rel: b.awa, side: b.side, front: b.front, drive: b.drive, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel }) });
   }
 }, 120);
 let awayKey = '';
@@ -142,7 +142,7 @@ function hint(b) {
   if (b.capsized) return 'shake';
   if (Math.abs(b.heel) > .52) return b.heel > 0 ? 'leanL' : 'leanR';
   if (b.off) return 'off';
-  if (race.clock < 0 && race.course(b.x, b.z)[0] > 0) return 'over';
+  if (race.clock < 0 && race.fromStart(b)[0] > 0) return 'over';
   if (b.early > 0 && race.clock > 0) return 'early';
   if (Math.abs(b.rel) * DEG < 34 && b.v < 2.6) return 'irons';
   if (b.kite < -.05) return 'front';
@@ -151,46 +151,51 @@ function hint(b) {
 function onEvent(e) {
   if (e.type === 'capsize') view.splash(e.boat);
   if (phase !== 'sail') return;
+  if (e.type === 'gust') sound.whoosh(1.4, 1); if (e.flying) flash[e.boat] = performance.now() + 1500;
   if (e.type === 'foil') sound.whoosh(1.1, 1); else if (e.type === 'drop') sound.whoosh(.7, -1);
-  if (e.type === 'gun') sound.horn(); else if (e.type === 'gate' || e.type === 'started') sound.gate(); else if (e.type === 'finish') sound.win();
+  if (e.type === 'gun') sound.horn(); else if (e.type === 'gate' || e.type === 'started') sound.gate(e.flying); else if (e.type === 'finish') sound.win();
   else if (e.type === 'capsize' || e.type === 'early') sound.oops(); else if (e.type === 'bump' || e.type === 'gybe') sound.bump();
   if (e.type === 'over') results = performance.now() + 3500;
 }
 
 // ---------- on-screen gauges
-let huds = [], last10 = 99;
+let huds = [], last10 = 99; const flash = [];
 function buildHuds() {
   $('huds').innerHTML = TEAMS.slice(0, teams).map((t, i) => `<div class="hud" style="--team:${t.color};--on:${t.on}">
     <div class="place"><b></b><span>${esc(crewNames(i))}</span></div>
-    <div class="next"><svg viewBox="0 0 60 60"><path d="M30 5 52 33 38 30 38 55 22 55 22 30 8 33Z"/></svg><span></span></div>
-    <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><g><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><path class="arrow" d="M50 27 39 11 47 13 47 -3 53 -3 53 13 61 11Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="boom" d="M50 42V74"/></svg>
+    <div class="next"><svg viewBox="0 0 60 60"><path d="M30 5 52 33 38 30 38 55 22 55 22 30 8 33Z"/></svg><span></span></div><div class="then"><svg viewBox="0 0 60 60"><path d="M30 5 52 33 38 30 38 55 22 55 22 30 8 33Z"/></svg><span></span></div>
+    <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><g><path class="arrow" d="M50 27 39 11 47 13 47 -3 53 -3 53 13 61 11Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="boom" d="M50 42V74"/></svg>
     <canvas class="map"></canvas><p class="say"><span></span><i></i></p>
-    <div class="tag"><b></b><span></span></div><div class="boost"><span>${L('Foils', 'Foils')}</span><span>${L('Hull up', 'Rumpf hoch')}</span><span>${L('Front sail', 'Vorsegel')}</span></div>
+    <div class="tag after"></div><div class="tag next1"><b></b><span></span></div><div class="boost"><span class="gust">${L('Gust!', 'Böe!')}</span><span>${L('Foils', 'Foils')}</span><span>${L('Hull up', 'Rumpf hoch')}</span><span>${L('Front sail', 'Vorsegel')}</span></div>
     <div class="trim"><em style="font-style:normal"></em><b></b><div class="gauge"><i></i></div></div></div>`).join('');
   huds = [...$('huds').children].map((e) => { const q = (s) => e.querySelector(s);
-    return { place: q('.place b'), arrow: q('.next svg'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), boom: q('.boom'), tag: q('.tag'), tagN: q('.tag b'), tagD: q('.tag span'), boost: [...e.querySelectorAll('.boost span')], map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
+    return { place: q('.place b'), arrow: q('.next svg'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), nogo: q('.nogo'), boom: q('.boom'), then: q('.then'), thenA: q('.then svg'), thenT: q('.then span'), after: q('.after'), tag: q('.next1'), tagN: q('.next1 b'), tagD: q('.next1 span'), gust: q('.gust'), boost: [...e.querySelectorAll('.boost span:not(.gust)')], map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
 }
 const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 function hud(t) {
   race.boats.forEach((b, i) => {
     const h = huds[i], g = race.gates[b.gate], hi = hint(b), sailor = help[i] === 'sailor';
     set(h.place, ordinal(b.finish || b.place));
-    h.dial.setAttribute('transform', `rotate(${-b.rel * DEG} 50 50)`);
+    h.dial.setAttribute('transform', `rotate(${-b.awa * DEG} 50 50)`); h.nogo.setAttribute('transform', `rotate(${-b.rel * DEG} 50 50)`);
     h.next.hidden = !g;
+    const bend = race.bend(b), n = race.gates[b.gate + 1], spot = view.after(i); h.then.hidden = bend === null; h.after.hidden = !n || !spot || race.clock < 0;
+    if (n) { const deg = bend * DEG, name = n.finish ? L('Finish', 'Ziel') : `${L('Gate', 'Tor')} ${b.gate + 1}`;
+      h.thenA.style.transform = `rotate(${deg}deg)`; set(h.thenT, `${L('then', 'dann')} ${Math.abs(deg) < 20 ? L('straight on', 'geradeaus') : Math.abs(deg) > 125 ? (deg > 0 ? L('sharp right', 'scharf rechts') : L('sharp left', 'scharf links')) : deg > 0 ? L('right', 'rechts') : L('left', 'links')}`);
+      if (spot) { h.after.style.left = `${clamp(spot.x, .12, .68) * 100}%`; h.after.style.top = `${clamp(spot.y, .4, .46) * 100}%`; set(h.after, name); } }
     if (g) {
       const to = sailor ? race.headingTo(b, g.x, g.z) : b.route;
       h.arrow.style.transform = `rotate(${-wrap(to - b.h) * DEG}deg)`;
       const dist = Math.round(Math.hypot(b.x - g.x, b.z - g.z) / 5) * 5, name = g.start ? L('Start', 'Start') : g.finish ? L('Finish', 'Ziel') : `${L('Gate', 'Tor')} ${b.gate}/${race.gates.length - 1}`;
       set(h.dist, race.clock < 0 ? lineTiming(b) : `${name} · ${dist} m`);
       const tag = view.tag(i); h.tag.hidden = !tag;
-      if (tag) { h.tag.className = `tag${tag.seen ? '' : tag.side > 0 ? ' right' : ' left'}${g.finish ? ' gold' : ''}`; h.tag.style.left = tag.seen ? `${clamp(tag.x, .17, .66) * 100}%` : ''; h.tag.style.top = tag.seen ? `${clamp(tag.y, .31, .34) * 100}%` : '';
+      if (tag) { h.tag.className = `tag next1${tag.seen ? '' : tag.side > 0 ? ' right' : ' left'}${g.finish ? ' gold' : ''}`; h.tag.style.left = tag.seen ? `${clamp(tag.x, .17, .66) * 100}%` : ''; h.tag.style.top = tag.seen ? `${clamp(tag.y, .31, .34) * 100}%` : '';
         set(h.tagN, tag.seen ? name : tag.side > 0 ? `${name} ▶` : `◀ ${name}`); set(h.tagD, `${dist} m`); }
     }
     set(h.kn, `${Math.round(b.v * 1.944)} kn`); h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
     h.boom.setAttribute('transform', `rotate(${-b.boom * b.swing * DEG} 50 42)`);
-    h.boost[0].className = b.foiling ? 'on' : ''; h.boost[1].className = b.flying > .5 ? 'on' : ''; h.boost[2].className = b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
-    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
-    h.say.hidden = !big; set(h.text, big); h.say.classList.toggle('calm', !!b.finish || big === HINTS.zigzag);
+    h.gust.hidden = !b.inGust; h.boost[0].style.setProperty('--lift', `${b.foil * 100}%`); h.boost[1].className = b.flying > .5 ? 'on' : ''; h.boost[2].className = b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
+    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : flash[i] > t && hi !== 'shake' ? L('Flying gate! Boost', 'Tor im Flug! Schub') : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
+    h.say.hidden = !big; set(h.text, big); h.say.classList.toggle('calm', !!b.finish || flash[i] > t || big === HINTS.zigzag);
     h.bar.hidden = !b.capsized; h.bar.style.setProperty('--p', `${clamp(b.righting) * 100}%`);
     set(h.trim, ['flap', 'ok'].includes(hi) ? HINTS[hi] : b.shadow ? L('In wind shadow', 'Im Windschatten') : L('Sail power', 'Segelkraft'));
   });
@@ -206,11 +211,11 @@ function hud(t) {
     set(c.firstElementChild, race.clock < 1.8 ? L('GO!', 'LOS!') : race.over ? L('Race over', 'Rennen vorbei') : end < Infinity ? `${L('Ends in', 'Endet in')} ${Math.max(0, Math.ceil(end - race.clock))} s` : time(race.clock));
   }
   sound.wind(race.cfg.wind / 14 + .1 * Math.sin(race.t * .4));
-  sound.boats(race.boats.map((b) => ({ speed: b.capsized ? 0 : b.v, turn: Math.abs(b.steer), drive: b.capsized ? 0 : b.drive, foil: b.foil, wind: b.wind, flap: b.capsized ? 0 : Math.max(b.luff > .3 ? b.luff : 0, b.kite < -.02 ? b.front : 0) })));
+  sound.boats(race.boats.map((b) => ({ speed: b.capsized ? 0 : b.v, turn: Math.abs(b.steer), drive: b.capsized ? 0 : b.drive, foil: b.foil, wind: b.wind, gust: b.inGust, flap: b.capsized ? 0 : Math.max(b.luff > .3 ? b.luff : 0, b.kite < -.02 ? b.front : 0) })));
 }
 // Before the start: would this boat reach the line on time at its present speed?
 function lineTiming(b) {
-  const u = race.course(b.x, b.z)[0], closing = b.v * Math.cos(wrap(b.h - race.upHeading));
+  const u = race.fromStart(b)[0], closing = b.v * Math.cos(wrap(b.h - race.gates[0].heading));
   if (u > 0) return L('Over the line!', 'Über der Linie!');
   if (closing < 1) return `${L('Line', 'Linie')} · ${Math.round(-u)} m`;
   const diff = Math.round(-race.clock - -u / closing);
@@ -221,9 +226,13 @@ function drawMap(cv, r, me) {
   const k = Math.min(w / (c1 - c0 + 30), h / (u1 - u0 + 30)), P = (u, c) => [w / 2 + (c - (c0 + c1) / 2) * k, h / 2 - (u - (u0 + u1) / 2) * k];
   const line = (a, b, col, lw) => { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.stroke(); };
   x.fillStyle = '#86adb5'; const [ax, ay] = P(u1, c0); x.fillRect(ax, ay, (c1 - c0) * k, (u1 - u0) * k);
-  if (me !== null && r.clock < 0) { const [bx, by] = P(0, c0); x.fillStyle = '#4d9a68'; x.fillRect(bx, by, (c1 - c0) * k, -u0 * k); }
+  if (me !== null && r.clock < 0) { const g = r.gates[0], at = (n, s) => P(...r.course(g.normal[0] * n + g.side[0] * s, g.normal[1] * n + g.side[1] * s));
+    x.save(); x.beginPath(); x.rect(ax, ay, (c1 - c0) * k, (u1 - u0) * k); x.clip(); x.beginPath(); for (const p of [[0, -999], [0, 999], [-999, 999], [-999, -999]]) x.lineTo(...at(...p)); x.fillStyle = '#4d9a68'; x.fill(); x.restore(); }
+  if (me !== null) { x.save(); x.beginPath(); x.rect(ax, ay, (c1 - c0) * k, (u1 - u0) * k); x.clip(); x.fillStyle = '#173a6699'; // gusts, drawn as they lie on the water
+    for (const g of r.gusts) { const [gu, gc] = r.course(g.x, g.z); x.beginPath(); x.ellipse(...P(gu, gc), g.r * k * .85, g.r * 1.6 * k * .85, 0, 0, 7); x.fill(); } x.restore(); }
   const nextGate = me === null ? -1 : r.boats[me].gate, end = (g, s) => P(...r.course(...g.posts[s]));
-  r.gates.forEach((g, i) => { if (i !== nextGate) line(end(g, 0), end(g, 1), '#14243d', w * .025); });
+  r.gates.forEach((g, i) => { if (i !== nextGate && i !== nextGate + 1) line(end(g, 0), end(g, 1), '#14243d', w * .025); });
+  if (me !== null && r.gates[nextGate + 1]) line(end(r.gates[nextGate + 1], 0), end(r.gates[nextGate + 1], 1), '#e8a184', w * .05);
   if (r.gates[nextGate]) line(end(r.gates[nextGate], 0), end(r.gates[nextGate], 1), '#cf3f2a', w * .05);
   if (me === null) { x.strokeStyle = '#cf3f2a'; x.lineWidth = w * .014; x.setLineDash([w * .03, w * .025]); x.beginPath(); r.gates.forEach((g, i) => x[i ? 'lineTo' : 'moveTo'](...P(g.u, g.c + (i % 2 ? 7 : -7)))); x.stroke(); return; }
   [...r.boats].sort((a, b) => (a.i === me) - (b.i === me)).forEach((b) => { const [px, py] = P(...r.course(b.x, b.z)), s = w * (b.i === me ? .085 : .055);

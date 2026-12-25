@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Race, emptyControls, polar, bestSheet, sailPower, wrap } from '../src/sim/race.js';
+import { Race, emptyControls, polar, bestSheet, sailPower, wrap, lever, apparent } from '../src/sim/race.js';
 import { RACES } from '../src/sim/courses.js';
 
 const travel = Math.atan2(.94, .34), DEG = Math.PI / 180;
@@ -26,15 +26,15 @@ const crew = (over) => { const c = [0, 1, 2].map(emptyControls); c[0].sail = 'hu
 const sailHalf = (over, secs = 30, i = 2) => { const r = make(i), c = crew(); let worst = 0;
   run(r, c, (r) => r.t > secs, (r) => { const b = r.boats[0]; Object.assign(c[0], over(b)); worst = Math.max(worst, Math.abs(b.heel)); }); return { b: r.boats[0], worst, r, c }; };
 test('leaning into the wind keeps the boat flatter; leaning the wrong way tips it over', () => {
-  const good = sailHalf((b) => ({ sheet: bestSheet(b.rel), weight: -b.side })), bad = sailHalf((b) => ({ sheet: bestSheet(b.rel), weight: b.side }));
+  const good = sailHalf((b) => ({ sheet: bestSheet(b.awa), weight: -b.side })), bad = sailHalf((b) => ({ sheet: bestSheet(b.awa), weight: b.side }));
   assert.ok(good.worst < bad.worst); assert.equal(good.b.capsizes, 0); assert.ok(bad.b.capsizes > 0);
 });
 test('letting the sail out saves the boat but costs speed', () => {
-  const loose = sailHalf((b) => ({ sheet: 1, weight: 0 }), 12), trimmed = sailHalf((b) => ({ sheet: bestSheet(b.rel), weight: -b.side }), 12);
+  const loose = sailHalf((b) => ({ sheet: 1, weight: 0 }), 12), trimmed = sailHalf((b) => ({ sheet: bestSheet(b.awa), weight: -b.side }), 12);
   assert.equal(loose.b.capsizes, 0); assert.ok(loose.b.topSpeed < trimmed.b.topSpeed);
 });
 test('shaking rights a capsized boat faster', () => {
-  const time = (shake) => { const { r, c } = sailHalf((b) => ({ sheet: bestSheet(b.rel), weight: b.side }), 0); const b = r.boats[0];
+  const time = (shake) => { const { r, c } = sailHalf((b) => ({ sheet: bestSheet(b.awa), weight: b.side }), 0); const b = r.boats[0];
     Object.assign(b, { capsized: true, fell: 1, righting: 0 }); const t0 = r.t; let k = 0;
     run(r, c, () => !b.capsized, () => { if (shake && ++k % 15 === 0) c[0].shakes++; }); return r.t - t0; };
   assert.ok(time(true) < 6); assert.ok(time(false) < 20 && time(false) > 10);
@@ -56,11 +56,11 @@ test('the sail has a sweet spot that moves with the wind, fades beside it and di
   assert.ok(at(43, 180) > .1 && at(43, 180) < .8);   // half open downwind: some push
 });
 test('a sail left alone after a turn loses its push, and the boom changes sides when tacking', () => {
-  const r = make(0), c = crew(), b = r.boats[0], go = (deg, secs) => { for (let k = 0; k < secs * 60; k++) { b.h = r.windHeading - deg * DEG; r.step(1 / 60, c); } };
-  c[0].sheet = bestSheet(45 * DEG); go(45, 6); const fast = b.v; assert.ok(b.drive > .95); assert.equal(b.swing, 1);
+  const r = make(0), c = crew(), b = r.boats[0], go = (deg, secs, trim) => { for (let k = 0; k < secs * 60; k++) { b.h = r.windHeading - deg * DEG; if (trim) c[0].sheet = bestSheet(b.awa); r.step(1 / 60, c); } };
+  go(45, 6, true); const fast = b.v; assert.ok(b.drive > .95); assert.equal(b.swing, 1);
   go(150, 8); assert.ok(b.drive < .1); assert.ok(b.v < fast);
-  c[0].sheet = bestSheet(150 * DEG); go(150, 8); assert.ok(b.drive > .95);
-  go(-45, .2); assert.ok(b.swing < 1); c[0].sheet = bestSheet(45 * DEG); go(-45, 5); assert.equal(b.swing, -1); assert.ok(b.drive > .95);
+  go(150, 8, true); assert.ok(b.drive > .95);
+  go(-45, .2); assert.ok(b.swing < 1); go(-45, 5, true); assert.equal(b.swing, -1); assert.ok(b.drive > .95);
 });
 for (const teams of [1, 2, 4, 5, 6]) test(`every race works with ${teams} boat${teams > 1 ? 's' : ''}`, () => {
   RACES.forEach((cfg, i) => {
@@ -76,7 +76,7 @@ function hold(raceIndex, angle, set = {}, secs = 25) {
   const race = new Race({ ...RACES[raceIndex], gusts: 0, shift: 0, bounds: [-1e4, 1e4, -1e4, 1e4] }, { travel: 1.2, teams: 1 }), b = race.boats[0];
   const c = { ...emptyControls(), helm: 'human', sail: 'human', ...set };
   for (let k = 0; k < secs * 60 && !b.capsized; k++) {
-    b.h = race.windHeading - angle * DEG; c.sheet = bestSheet(b.rel);
+    b.h = race.windHeading - angle * DEG; c.sheet = bestSheet(b.awa);
     if (set.lean) c.weight = set.lean(b);
     race.step(1 / 60, [c]);
   }
@@ -87,17 +87,32 @@ const balance = (b) => Math.max(-1, Math.min(1, b.weight * .9 - b.side * (Math.a
 test('a fast boat rises onto its foils; a wide turn keeps it there, a sharp one drops it', () => {
   const turn = (steer) => { const { b, race, c } = hold(1, 120, { sail: 'bot' }); assert.ok(b.foiling, 'foils on a reach'); const v = b.v; c.steer = steer; for (let k = 0; k < 170; k++) race.step(1 / 60, [c]); return { foil: b.foil, kept: b.v / v }; };
   const wide = turn(.4), sharp = turn(1);
-  assert.ok(wide.foil > .9 && sharp.foil < .1, `${wide.foil} ${sharp.foil}`);
+  assert.ok(wide.foil > .8 && sharp.foil < wide.foil - .25 && sharp.foil > .1, // a sharp turn costs height, not the whole flight
+    `${wide.foil} ${sharp.foil}`);
   assert.ok(wide.kept > sharp.kept + .1, `${wide.kept} ${sharp.kept}`);
 });
 test('weight matters: one hull just out of the water is faster than flat, the wrong side tips', () => {
   assert.ok(hold(0, 90, { lean: balance }).b.v > hold(0, 90, { weight: -1, lean: (b) => -b.side }).b.v * 1.08);
   const wrong = hold(0, 90, { lean: (b) => b.side });
-  assert.ok(wrong.b.capsized && wrong.t < 3, `tipped after ${wrong.t}`);
+  assert.ok(wrong.b.capsized && wrong.t < 9, `tipped after ${wrong.t}`);
 });
-test('without anyone balancing, a strong wind tips a boat in both modes, Sailor sooner', () => {
-  const relaxed = hold(2, 90), sailor = hold(2, 90, { help: 'sailor' });
-  assert.ok(relaxed.b.capsized && sailor.b.capsized && sailor.t < relaxed.t);
+test('leaning the wrong way in strong wind tips a boat in both modes, Sailor sooner; there is time to react', () => {
+  const lean = (b) => b.side, relaxed = hold(2, 90, { lean }), sailor = hold(2, 90, { lean, help: 'sailor' });
+  assert.ok(relaxed.b.capsized && sailor.b.capsized && sailor.t < relaxed.t); assert.ok(relaxed.t > 1.5, `only ${relaxed.t} s`);
+});
+test('the boat rises bit by bit, and half the sail power still gives good speed', () => {
+  const race = new Race({ ...RACES[0], gusts: 0, bounds: [-1e4, 1e4, -1e4, 1e4] }, { travel: 1.2, teams: 1 }), b = race.boats[0], c = { ...emptyControls(), helm: 'human' };
+  let low = 0; for (let k = 0; k < 1200; k++) { b.h = race.windHeading - 100 * DEG; const was = b.foil; race.step(1 / 60, [c]); assert.ok(b.foil - was < .01); if (b.foil > .1 && b.foil < .7) low++; }
+  assert.ok(b.foil > .8 && low > 100, `${b.foil} ${low}`);
+  const full = b.v; for (let k = 0; k < 1500; k++) { b.h = race.windHeading - 100 * DEG; c.sail = 'human'; c.sheet = bestSheet(b.awa) + .28; c.weight = -b.side * .3; race.step(1 / 60, [c]); }
+  assert.ok(b.drive < .75 && b.v > full * .6, `${b.drive} ${b.v} ${full}`);
+});
+test('every race starts across the wind and the course bends in many directions', () => {
+  for (const cfg of RACES) {
+    const r = new Race(cfg, { travel }), legs = r.gates.slice(1).map((g, i) => Math.abs(wrap(r.upHeading - Math.atan2(-(g.x - r.gates[i].x), -(g.z - r.gates[i].z)))) / DEG);
+    assert.ok(legs[0] > 80 && legs[0] < 110); for (const [a, b] of [[0, 45], [60, 115], [115, 181]]) assert.ok(legs.some((l) => l >= a && l < b), `${cfg.id} ${legs.map(Math.round)}`);
+    assert.ok(r.gates.every((g) => { const [u, c] = r.course(g.x, g.z), [u0, u1, c0, c1] = cfg.bounds; return u > u0 + 40 && u < u1 - 40 && c > c0 + 40 && c < c1 - 40; }));
+  }
 });
 test('the front sail pulls downwind, brakes upwind, sets in 2 s and rolls in in 5 s', () => {
   const v = (angle, front) => hold(0, angle, { front, lean: balance }).b.v;
@@ -106,4 +121,15 @@ test('the front sail pulls downwind, brakes upwind, sets in 2 s and rolls in in 
   const { b, race, c } = hold(0, 140, { front: true, lean: balance }, 1.9);
   assert.ok(b.front > .9 && b.front < 1); for (let k = 0; k < 12; k++) race.step(1 / 60, [c]); assert.equal(b.front, 1);
   c.front = false; for (let k = 0; k < 294; k++) race.step(1 / 60, [c]); assert.ok(b.front > 0 && b.front < .05); for (let k = 0; k < 12; k++) race.step(1 / 60, [c]); assert.equal(b.front, 0);
+});
+
+test('real sailing pays: hanging out has a longer lever, speed pulls the wind forward, gybing beats running dead downwind', () => {
+  assert.ok(lever(1) > 2 * lever(.5) * 1.2 && lever(-1) === -1);
+  assert.ok(apparent(90 * DEG, 8, 16) < 70 * DEG && apparent(90 * DEG, 8, 0) > 89 * DEG);
+  const made = (deg) => hold(1, deg, { sail: 'bot' }).b.v * Math.cos((180 - deg) * DEG);
+  assert.ok(made(142) > made(179) * 1.1, `${made(142)} ${made(179)}`);
+});
+test('hanging outside the rail holds a boat that sitting on deck cannot', () => {
+  const at = (w) => hold(2, 90, { help: 'sailor', lean: (b) => -b.side * w });
+  assert.ok(at(.1).b.capsized && !at(1).b.capsized);
 });

@@ -32,5 +32,5 @@ export const leanAngle = () => (tilt.up ? Math.asin(Math.max(-1, Math.min(1, -ti
 // Angle from the centre, in -1..1, with a small dead zone and finer control in the middle.
 export function shape(angle, centre, full) {
   const x = Math.max(-1, Math.min(1, wrap(angle - centre) / (full * DEG))), m = Math.max(0, Math.abs(x) - .05) / .95;
-  return Math.sign(x) * Math.pow(m, 1.25);
+  return Math.sign(x) * Math.pow(m, 1.35);
 }

@@ -15,9 +15,9 @@ export const TEAMS = [
 ];
 export const ROLES = { helm: L('Helm', 'Steuer'), sail: L('Sail', 'Segel') };
 export const RACE_TEXT = {
-  morning: [L('Morning breeze', 'Morgenbrise'), L('Light wind, flat sea. Up to the red gate and back, twice. A good day to learn flying.', 'Leichter Wind, ruhige See. Zum roten Tor und zurück, zweimal. Ideal, um Fliegen zu üben.')],
-  afternoon: [L('Fresh afternoon', 'Frischer Nachmittag'), L('A fast triangle with gusts. Dark patches on the water are gusts.', 'Ein schnelles Dreieck mit Böen. Dunkle Flecken auf dem Wasser sind Böen.')],
-  storm: [L('The great wave', 'Die große Welle'), L('Strong wind, big sea, zigzag gates. Watch your balance!', 'Starker Wind, hohe See, Tore im Zickzack. Achtet aufs Gleichgewicht!')],
+  morning: [L('Morning breeze', 'Morgenbrise'), L('Light wind, flat sea. A sprint to the first gate, then once around the bay and a bit more. A good day to learn flying.', 'Leichter Wind, ruhige See. Ein Sprint zum ersten Tor, dann einmal um die Bucht und noch etwas weiter. Ideal, um Fliegen zu üben.')],
+  afternoon: [L('Fresh afternoon', 'Frischer Nachmittag'), L('A winding course with two climbs into the wind. Dark patches with white streaks are gusts: sail through them for a boost.', 'Ein kurviger Kurs mit zwei Stücken gegen den Wind. Dunkle Flecken mit weißen Streifen sind Böen: Fahrt hindurch für mehr Tempo.')],
+  storm: [L('The great wave', 'Die große Welle'), L('Strong wind and big waves: climb to the great wave, then swing down through the gates. Watch your balance!', 'Starker Wind und hohe Wellen: hinauf zur großen Welle, dann im Slalom hinunter. Achtet aufs Gleichgewicht!')],
 };
 export const HINTS = {
   leanL: L('Tipping! Lean LEFT or open the sail', 'Ihr kippt! Nach LINKS lehnen oder Segel öffnen'),
