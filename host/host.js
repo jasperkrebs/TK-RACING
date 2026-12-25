@@ -1,8 +1,9 @@
 import { makeView } from '../src/render/world.js';
 import { Race, emptyControls, clamp, wrap } from '../src/sim/race.js';
-import { RACES } from '../src/sim/courses.js';
+import { COURSES, ROUNDS, makeRace } from '../src/sim/courses.js';
+import { Spin, drawWheels, wheelsHtml } from './wheel.js';
 import { hostRoom } from '../src/net/room.js';
-import { L, esc, TEAMS, ROLES, RACE_TEXT, HINTS, time, ordinal } from '../src/text.js';
+import { L, esc, TEAMS, ROLES, COURSE_TEXT, WIND_TEXT, SEA_TEXT, HINTS, time, ordinal } from '../src/text.js';
 import { sound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +13,7 @@ const players = new Map();           // id -> { id, name, conn, last, input, sea
 const MAX = TEAMS.length, help = TEAMS.map(() => 'relaxed');
 let teams = 2, autoTeams = true;      // boats in the match; follows the number of people until someone picks a number
 let phase = 'lobby', round = 0, race, code = '', online = false, points = TEAMS.map(() => 0), lastResults = null, picked = null, results = 0;
+let course = 0, weather = null, spin = null; // the course of this race, where the two wheels stopped, and the wheels while they turn
 
 // ---------- people and seats
 const boatsNow = () => TEAMS.slice(0, teams).map((_, i) => i);
@@ -32,7 +34,7 @@ function freeSeat() { // fill boats one after the other, so partners sit togethe
 }
 function setTeams(n) { // more or fewer boats; whoever loses a seat gets another one, or waits
   n = clamp(n, 1, MAX); if (n === teams || phase !== 'lobby') return;
-  teams = n; newRace(Math.floor(Math.random() * 3)); race.clock = -8;
+  teams = n; demo();
   for (const p of players.values()) if (p.seat?.boat >= teams) p.seat = null;
   for (const p of players.values()) if (!p.seat) p.seat = freeSeat();
 }
@@ -71,19 +73,20 @@ hostRoom({
     const was = here(p); p.last = performance.now(); if (!was) paint();
     if (d.t === 'in' && d.q > p.input.q) { const i = p.input;
       p.input = { q: d.q, steer: num(d.s, -1, 1, i.steer), sheet: num(d.m, 0, 1, i.sheet), weight: num(d.w, -1, 1, i.weight), shakes: num(d.k, 0, 1e6, i.shakes), front: d.f === 1 };
-    } else if (d.t === 'ready' && phase !== 'sail' && phase !== 'lobby') { p.ready = true; paint(); allReady(); }
+    } else if (d.t === 'spin') startSpin();
+    else if (d.t === 'ready' && (phase === 'results' || (phase === 'intro' && weather))) { p.ready = true; paint(); allReady(); }
     else if (d.t === 'swap' && p.seat && phase === 'intro') swapJobs(p.seat.boat);
   },
 });
 function allReady() {
   const s = seated(); if (!s.length || !s.every((p) => p.ready || p.id === KEYS)) return;
-  if (phase === 'intro') go('sail'); else if (phase === 'results') next();
+  if (phase === 'intro') { if (weather) go('sail'); } else if (phase === 'results') next();
 }
 setInterval(() => { // tell every phone what to show
   for (const p of players.values()) {
     if (!p.conn?.open) continue;
     const b = p.seat && phase === 'sail' ? race.boats[p.seat.boat] : null;
-    p.conn.send({ t: 's', phase, seat: p.seat, mate: matePlayer(p)?.name ?? null, ready: !!p.ready, round, look: RACES[round]?.id,
+    p.conn.send({ t: 's', phase, seat: p.seat, mate: matePlayer(p)?.name ?? null, ready: !!p.ready, round, spin: weather ? 2 : spin ? 1 : 0,
       points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, rel: b.awa, side: b.side, front: b.front, level: b.level > .6, drive: b.drive, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel }) });
   }
 }, 120);
@@ -106,10 +109,25 @@ function readKeys(dt) {
 const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {});
 
 // ---------- game flow
-const newRace = (i) => { race = new Race(RACES[i], { travel: view.travel, height: view.waves.height, teams }); view.load(race, TEAMS.slice(0, teams).map((t) => t.color)); document.body.style.setProperty('--n', teams); };
+const newRace = () => { race = new Race(makeRace(course, ...(weather ?? [2, 2])), { travel: view.travel, height: view.waves.height, teams }); view.load(race, TEAMS.slice(0, teams).map((t) => t.color)); document.body.style.setProperty('--n', teams); };
+const plans = COURSES.map((_, i) => new Race({ ...makeRace(i, 0, 0), gusts: 0 }, { travel: view.travel, teams: 1 })); // for the little maps
+function demo() { course = Math.floor(Math.random() * COURSES.length); const k = 1 + Math.floor(Math.random() * 3); weather = [k, k]; newRace(); race.clock = -8; }
+function pickCourse(i) { if (phase !== 'intro' || i === course) return; course = i; for (const p of players.values()) p.ready = false; newRace(); paint(); }
+function startSpin() {
+  if (phase !== 'intro' || spin) return;
+  sound.start(); weather = null; spin = new Spin(performance.now()); for (const p of players.values()) p.ready = false; paint();
+}
+function turnWheels(t) {
+  if (spin) {
+    if (spin.ticks(t)) sound.tick();
+    spin.done ??= [0, 0]; spin.done.forEach((d, i) => { if (!d && spin.stopped(i, t)) { spin.done[i] = 1; sound.wheel(spin.picks[i]); } });
+    if (spin.stopped(0, t) && spin.stopped(1, t)) { weather = spin.picks; spin = null; newRace(); paint(); }
+  }
+  drawWheels(spin, weather, t);
+}
 function go(to) {
-  if (to === 'lobby') { round = 0; points = TEAMS.map(() => 0); newRace(Math.floor(Math.random() * 3)); race.clock = -8; }
-  if (to === 'intro') newRace(round);
+  if (to === 'lobby') { round = 0; points = TEAMS.map(() => 0); spin = null; demo(); }
+  if (to === 'intro') { course = [0, 1, 3][round] ?? 0; weather = spin = null; newRace(); }
   for (const p of players.values()) p.ready = false;
   phase = to; document.body.dataset.phase = to; $('count').className = 'hide'; document.body.classList.remove('pre'); last10 = 99; results = 0;
   if (to === 'sail') { sound.start(); buildHuds(); for (const p of players.values()) if (p.input) p.input.front = false; } else sound.quiet();
@@ -118,7 +136,7 @@ function go(to) {
 function startMatch() { sound.start(); if (!document.fullscreenElement) fullscreen(); round = 0; points = TEAMS.map(() => 0); go('intro'); }
 function finishRace() {
   lastResults = race.results(); for (const r of lastResults) points[r.boat] += r.points;
-  sound.win(); go(round === RACES.length - 1 ? 'podium' : 'results');
+  sound.win(); go(round === ROUNDS - 1 ? 'podium' : 'results');
 }
 function next() {
   round++;
@@ -260,11 +278,13 @@ function paint() {
       <div class="count"><button type="button" data-teams="-1" aria-label="${L('Fewer boats', 'Weniger Boote')}" ${teams === 1 ? 'disabled' : ''}>−</button><b>${teams} ${teams === 1 ? L('boat', 'Boot') : L('boats', 'Boote')}</b><button type="button" data-teams="1" aria-label="${L('More boats', 'Mehr Boote')}" ${teams === MAX ? 'disabled' : ''}>+</button></div><button type="button" data-act="shuffle">${L('Shuffle teams', 'Teams mischen')}</button>
       <button type="button" data-act="keys">${players.has(KEYS) ? L('Remove keyboard', 'Tastatur entfernen') : L('Add keyboard player', 'Tastatur mitspielen')}</button><small>F ${L('full screen', 'Vollbild')} · M ${L('sound', 'Ton')}</small></div>`;
   } else if (phase === 'intro') {
-    const [title, text] = RACE_TEXT[RACES[round].id], s = seated(), k = s.filter((p) => p.ready || p.id === KEYS).length;
-    el.innerHTML = `<div class="two"><div><p>${L('Race', 'Rennen')} ${round + 1} / ${RACES.length}</p><h1>${title}</h1><p>${text}</p>
-      <p style="margin-top:.7em">${L('Tap “Ready” on your phone. The race starts when everyone is ready.', 'Tippt auf dem Handy auf „Bereit“. Wenn alle bereit sind, geht es los.')} <b>${k}/${s.length}</b></p>
-      <div class="row"><button type="button" class="go" data-act="sail">${L('Start now', 'Jetzt starten')}</button><button type="button" data-act="lobby">${L('Back to lobby', 'Zur Lobby')}</button></div></div><canvas id="plan"></canvas></div>`;
-    drawMap($('plan'), race, null);
+    const s = seated(), k = s.filter((p) => p.ready || p.id === KEYS).length;
+    el.innerHTML = `<header><h1>${L('Race', 'Rennen')} ${round + 1} / ${ROUNDS}</h1><button type="button" data-act="lobby">${L('Back to lobby', 'Zur Lobby')}</button></header>
+      <div class="two"><div><h2>${L('1. Pick a course', '1. Kurs wählen')}</h2><div class="courses">${COURSES.map((c, i) => `<button type="button" data-course="${i}" aria-pressed="${i === course}"><canvas></canvas><b>${COURSE_TEXT[c.id][0]}</b><small>${COURSE_TEXT[c.id][1]}</small></button>`).join('')}</div></div>
+      <div><h2>${L('2. Spin for the weather', '2. Wetter drehen')}</h2><div class="wheels">${wheelsHtml()}</div></div></div>
+      <div class="row">${weather ? `<button type="button" class="go" data-act="sail">${L('Start now', 'Jetzt starten')}</button><button type="button" data-act="spin">${L('Spin again', 'Nochmal drehen')}</button><p>${L('Tap “Ready” on your phone. The race starts when everyone is ready.', 'Tippt auf dem Handy auf „Bereit“. Wenn alle bereit sind, geht es los.')} <b>${k}/${s.length}</b></p>`
+        : `<button type="button" class="go" data-act="spin" ${spin ? 'disabled' : ''}>${spin ? L('Spinning…', 'Dreht …') : L('Spin the wheels!', 'Räder drehen!')}</button><p>${L('Anyone can spin, on the phone too.', 'Jeder kann drehen, auch auf dem Handy.')}</p>`}</div>`;
+    el.querySelectorAll('[data-course] canvas').forEach((cv, i) => drawMap(cv, plans[i], null)); drawWheels(spin, weather, performance.now());
   } else {
     const pod = phase === 'podium', list = standings();
     el.innerHTML = `<h1>${pod ? L(`${TEAMS[list[0].boat].name} wins!`, `${TEAMS[list[0].boat].name} gewinnt!`) : `${L('After race', 'Nach Rennen')} ${round + 1}`}</h1>
@@ -275,6 +295,8 @@ function paint() {
 document.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]')?.dataset.act, h = e.target.closest('[data-help]'), c = e.target.closest('[data-player]'), seat = e.target.closest('[data-boat]');
   const plus = e.target.closest('[data-teams]'), gone = e.target.closest('[data-drop]');
+  const c1 = e.target.closest('[data-course]'); if (c1) return pickCourse(+c1.dataset.course);
+  if (act === 'spin') return startSpin();
   if (plus) { autoTeams = false; setTeams(teams + +plus.dataset.teams); paint(); }
   else if (gone) drop(gone.dataset.drop);
   else if (act === 'start') startMatch(); else if (act === 'shuffle') shuffle(); else if (act === 'lobby' || act === 'sail') go(act); else if (act === 'next') next();
@@ -305,10 +327,11 @@ view.renderer.setAnimationLoop((t) => {
   const ms = t - before, dt = Math.min(ms / 1000, .1); before = t;
   advance(dt); view.draw(ms < 500 ? ms : 0, phase !== 'sail');
   if (phase === 'sail') { hud(t); if (results && t > results) finishRace(); }
+  if (phase === 'intro') turnWheels(performance.now());
   if (phase === 'lobby' && race.over) go('lobby');
 });
 addEventListener('resize', () => phase === 'intro' && paint());
 go('lobby');
 navigator.wakeLock?.request('screen').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.wakeLock?.request('screen').catch(() => {}); });
-window.tk = { view, get race() { return race; }, players, get phase() { return phase; }, get teams() { return teams; }, jump(i) { round = i; go('intro'); }, skip(s) { const c = controls(); for (let i = 0; i < s * 60 && !race.over; i++) race.step(STEP, c); race.takeEvents().forEach(onEvent); } }; // for tests
+window.tk = { view, get race() { return race; }, players, get phase() { return phase; }, get teams() { return teams; }, jump(i, c = i, w = [i + 1, i + 1]) { round = i; go('intro'); course = c; weather = w; newRace(); paint(); }, skip(s) { const c = controls(); for (let i = 0; i < s * 60 && !race.over; i++) race.step(STEP, c); race.takeEvents().forEach(onEvent); } }; // for tests

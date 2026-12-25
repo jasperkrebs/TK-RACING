@@ -65,6 +65,7 @@ export const sound = {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + len);
     o.connect(g).connect(out); o.start(t); o.stop(t + len + .05);
   },
+  wheel(pick) { this.tone([523, 494, 440, 330, 220][pick], .5, pick > 3 ? 'sawtooth' : 'triangle', .28); this.tone([784, 740, 660, 392, 208][pick], .8, 'triangle', .28, .12); }, // friendly for calm, ominous for extreme
   tick() { this.tone(660, .1); },
   beep(high) { this.tone(high ? 988 : 740, high ? .35 : .14, 'square', .12); },
   horn() { for (const f of [220, 277, 330]) this.tone(f, 1.3, 'sawtooth', .12); },
