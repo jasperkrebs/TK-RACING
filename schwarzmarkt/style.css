@@ -52,7 +52,7 @@ details{margin-top:18px;color:var(--dim)}summary{padding:10px 0;cursor:pointer}d
 .big{font-size:clamp(17px,1.7vw,34px)}
 .table{max-width:none;font-size:1rem;padding:2.2vmin 3vw}
 .table h1{font-size:2.4em}.table .works{width:80vmin;height:80vmin;right:-22vmin;bottom:-26vmin;opacity:.3}
-.table .plate{padding:.4em 1.3em 1em}.final h2{font-size:2.4em;margin:.2em 0 0;color:var(--shine)}.table #round{font-size:1.2em}
+.table .plate{padding:.4em 1.3em 1em}.final h2{font-size:2em;margin:.1em 0 0;color:var(--shine)}.final table{margin-top:4px}.final td{padding-block:3px}.final .emblem{width:2em}.table #round{font-size:1.2em}
 .board{display:grid;grid-template-columns:1.5fr 1fr;gap:4vw;align-items:start;margin-top:2vmin}
 .stage{min-height:70vh;display:flex;flex-direction:column;justify-content:center}
 .stage h2{font-size:2.5em;line-height:1.1;margin:0 0 .4em}.stage h2 em{font-style:normal;color:var(--shine)}
