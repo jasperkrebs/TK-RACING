@@ -2,23 +2,45 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>TK Racing</title>
+<title>Family games</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.webmanifest">
 <style>
-*{box-sizing:border-box}html,body{height:100%}
-body{margin:0;display:grid;place-content:center;gap:16px;padding:24px;background:#173a66;color:#efe5c9;font:600 20px/1.4 Georgia,serif;text-align:center}
-img{width:120px;border-radius:24px;margin:auto}h1{margin:0;font-size:44px}
-a{display:block;padding:16px 28px;border-radius:99px;border:2px solid;color:inherit;text-decoration:none}a.go{background:#cf3f2a;border-color:#cf3f2a;color:#fff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;align-content:center;gap:28px;padding:24px;background:#efe5c9;color:#1b2540;font:600 19px/1.4 Georgia,serif;text-align:center}
+h1{margin:0;font-size:clamp(30px,5vw,52px)}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;width:min(100%,920px);margin:auto}
+section{display:grid;gap:14px;align-content:start;justify-items:center;padding:32px 24px;border-radius:20px;color:#f6ead2;background:#173a66}
+section.cards{background:#2a1635}
+section svg,section img{width:120px;height:120px;border-radius:24px}
+h2{margin:0;font-size:32px}p{margin:0;font-weight:400}
+a{color:inherit}a.go{display:block;width:100%;padding:16px;border-radius:99px;background:#cf3f2a;color:#fff;text-decoration:none;font-size:21px}
+.cards a.go{background:#f2a93b;color:#2a1635}
+a:focus-visible{outline:3px solid #7fd6c8;outline-offset:3px}
+.other{padding:8px;font-size:16px;font-weight:400}
 </style>
 </head>
 <body>
-<img src="icon.svg" alt=""><h1>TK Racing</h1>
-<a class="go" id="tv" href="host/">Computer + TV: open the race</a>
-<a id="phone" href="play/">Phone: join a race</a>
+<h1 data-de="Was spielen wir?">What shall we play?</h1>
+<main>
+  <section>
+    <img src="icon.svg" alt=""><h2>TK Racing</h2>
+    <p data-de="Segelrennen im Team. Das Handy steuert.">Team sailing race. Your phone steers.</p>
+    <a data-tv href="host/"></a><a data-phone href="play/"></a>
+  </section>
+  <section class="cards">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" fill="#3d2350"/><g transform="rotate(-12 60 60)"><rect x="24" y="27" width="46" height="66" rx="5" fill="#8f5aa8" stroke="#f6ead2" stroke-width="3"/></g><g transform="rotate(9 60 60)"><rect x="50" y="26" width="46" height="66" rx="5" fill="#f6ead2"/><path d="M63 50h20l6 20H57z" fill="#f2a93b"/><path d="M63 50h20l2 7H61z" fill="#ffd27a"/></g></svg>
+    <h2>Schwarzmarkt</h2>
+    <p data-de="Handeln und Lügen. Das Handy zeigt deine Karten.">Trade and bluff. Your phone holds your cards.</p>
+    <a data-tv href="schwarzmarkt/tisch.html"></a><a data-phone href="schwarzmarkt/"></a>
+  </section>
+</main>
 <script>
-if (/^de/i.test(navigator.language)) { tv.textContent = 'Computer + TV: Rennen öffnen'; phone.textContent = 'Handy: mitspielen'; }
-if (matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 600) location.replace('play/');
+const de = /^de/i.test(navigator.language), all = (q) => document.querySelectorAll(q);
+const phone = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 600;
+if (de) { document.documentElement.lang = 'de'; document.title = 'Familienspiele'; all('[data-de]').forEach((e) => { e.textContent = e.dataset.de; }); }
+all('[data-tv]').forEach((a) => { a.className = phone ? 'other' : 'go'; a.textContent = phone ? (de ? 'Dieses Gerät ist der große Bildschirm' : 'This device is the big screen') : (de ? 'Spiel öffnen' : 'Open the game'); });
+all('[data-phone]').forEach((a) => { a.className = phone ? 'go' : 'other'; a.textContent = phone ? (de ? 'Mitspielen' : 'Join in') : (de ? 'Als Handy mitspielen' : 'Join as a phone'); if (phone) a.parentNode.insertBefore(a, a.previousElementSibling); });
 </script>
 </body>
 </html>

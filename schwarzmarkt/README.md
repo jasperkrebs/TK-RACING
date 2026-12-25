@@ -1,19 +1,14 @@
 # Schwarzmarkt
 
-Ein Kartenspiel zum Lügen und Handeln für 6 Personen. Die Handys zeigen die Karten, der Laptop ist Server und gemeinsamer Bildschirm. Läuft im eigenen WLAN, auch ohne Internet.
+Ein Kartenspiel zum Lügen und Handeln für 6 Personen. Die Handys zeigen die Karten, der Laptop ist der gemeinsame Tisch. Nichts zu installieren, Laptop und Handys brauchen Internet.
 
-## Starten (Windows)
+## Spielen
 
-1. Einmalig [Node.js](https://nodejs.org/de/download) installieren (LTS-Version).
-2. `start.bat` doppelklicken. Der Tisch öffnet sich im Browser. Das schwarze Fenster offen lassen.
-3. Fragt die Windows-Firewall, den Zugriff für **private Netzwerke** erlauben.
-4. Alle scannen den QR-Code und geben ihren Namen ein. Dann am Laptop „Spiel starten“ drücken.
+1. Am Laptop die Startseite öffnen und Schwarzmarkt wählen. Diesen Tab offen und vorne lassen.
+2. Alle scannen den QR-Code und geben ihren Namen ein.
+3. Am Laptop „Spiel starten“ drücken.
 
-Mac oder Linux: `npm start` in diesem Ordner.
-
-**Handys erreichen die Seite nicht?** Laptop und Handys müssen im selben WLAN sein, nicht im Gäste-WLAN. Das WLAN muss in Windows als „Privates Netzwerk“ eingestellt sein. Zeigt der Tisch mehrere Adressen, die andere probieren.
-
-**Handy leer oder gewechselt?** Seite neu öffnen und denselben Namen eingeben, dann geht es am alten Platz weiter.
+**Handy leer oder gewechselt?** QR-Code oder Code vom Anfang wieder öffnen und denselben Namen eingeben, dann geht es am alten Platz weiter. Der Laptop darf neu geladen werden, das Spiel bleibt erhalten.
 
 ## Regeln
 
@@ -43,4 +38,4 @@ Es gewinnt, wer aus Münzen, Lager und Bonus am meisten hat. Bei Gleichstand zä
 
 ## Für Entwickler
 
-`game.js` sind die Regeln, `server.js` das Netzwerk, `public/` Handy und Tisch. Keine Pakete. Tests: `npm test`. Allein ausprobieren: sechs Tabs mit `/?1` bis `/?6`. Andere Personenzahl (2 bis 7): Umgebungsvariable `PLAYERS`.
+`game.js` sind die Regeln, `net.js` die Verbindung, `app.js` Handy (`index.html`) und Tisch (`tisch.html`). Vom Segelspiel werden nur `vendor/peerjs.min.js` und `vendor/qrcode.js` mitbenutzt. Tests: `npm test` im Hauptordner. Andere Personenzahl: `tisch.html?spieler=4` (2 bis 7).

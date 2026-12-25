@@ -1,1 +1,0 @@
-{"name":"schwarzmarkt","type":"commonjs","private":true,"scripts":{"start":"node server.js --open","test":"node --test"}}

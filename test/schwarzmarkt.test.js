@@ -1,5 +1,6 @@
-const test = require('node:test'), assert = require('node:assert/strict');
-const { createGame, ROUNDS } = require('../game.js');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, ROUNDS } from '../schwarzmarkt/game.js';
 
 function setup() {
   const g = createGame(6), t = ['Anna', 'Ben', 'Cleo', 'Dani', 'Eli', 'Fips'].map(n => g.join(n));
@@ -77,4 +78,10 @@ test('zurück an den Platz mit neuem Handy, doppelte Namen nur dann', () => {
   const g = createGame(2); g.join('Anna'); assert.throws(() => g.join('anna')); g.join('Ben'); g.start();
   assert.throws(() => g.join('Cleo'));
   assert.equal(g.view(g.join('ANNA')).me.i, 0);
+});
+test('gespeicherter Stand geht nach dem Neuladen weiter', () => {
+  const s = setup(); offer(s, 'Gold', 'Gold', 1);
+  const g = createGame(6, JSON.parse(JSON.stringify(s.g.state)));
+  g.act(s.t[1], { type: 'decide', buy: true });
+  assert.deepEqual([g.view(s.t[1]).me.stock, g.state.turn], [['Gold'], 1]);
 });

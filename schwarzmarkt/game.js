@@ -1,25 +1,27 @@
-// Schwarzmarkt: die Spielregeln, ohne Netzwerk. Getestet mit: npm test
-const crypto = require('crypto');
+// Schwarzmarkt: die Spielregeln, ohne Netzwerk. Läuft im Browser am Tisch. Getestet mit: npm test
 
-const ROUNDS = 4, TALK_MS = 30000;
-const PRICE = { Gold: 4, Seide: 3, 'Gewürze': 2 };
+export const ROUNDS = 4, TALK_MS = 30000;
+export const PRICE = { Gold: 4, Seide: 3, 'Gewürze': 2 };
 const VALUE = { Gold: 7, Seide: 5, 'Gewürze': 3, 'Gerümpel': 0 };
 const DECK = { Gold: 8, Seide: 8, 'Gewürze': 8, 'Gerümpel': 12 };
 const ROLES = ['Zöllner', 'Fälscherin', 'Diplomat', 'Händlerin', 'Sammler', 'Bankier'];
 
+const random = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 const need = (ok, message) => { if (!ok) throw Object.assign(new Error(message), { rule: true }); };
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = random(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const count = (list, x) => list.filter(c => c === x).length;
 
-function createGame(size = 6) {
+// saved: ein früherer Stand (game.state), damit der Tisch nach dem Neuladen weitermacht
+export function createGame(size = 6, saved = null) {
   let G;
   const reset = () => { G = { phase: 'lobby', players: [], turn: 0, offer: null, last: null, news: 'Wartet auf Mitspielende.', ranking: null }; };
-  reset();
+  if (saved) G = saved; else reset();
 
   function join(rawName) {
     const name = String(rawName || '').replace(/[<>&"']/g, '').trim().slice(0, 14);
     need(name, 'Bitte gib deinen Namen ein.');
-    const token = crypto.randomBytes(12).toString('hex');
+    const token = newToken();
     const same = G.players.find(p => p.name.toLowerCase() === name.toLowerCase());
     if (G.phase !== 'lobby') {
       // Handy gewechselt oder Browser geleert: mit demselben Namen zurück an den Platz
@@ -136,4 +138,3 @@ function createGame(size = 6) {
 
   return { join, remove, start, reset, act, view, get state() { return G; } };
 }
-module.exports = { createGame, PRICE, VALUE, ROLES, ROUNDS };

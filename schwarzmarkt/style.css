@@ -42,8 +42,9 @@ details{margin-top:18px;color:var(--dim)}summary{padding:10px 0;cursor:pointer}d
 .stage .clock{height:.9em}.show{display:flex;gap:2em;align-items:center}.show>div{flex:1}
 .verdict{font-size:2.2em;font-weight:bold;margin:0}.verdict.lie{color:#ff9a80}.verdict.true{color:var(--mint)}
 .flip{animation:flip .7s ease-out}@keyframes flip{from{transform:rotateY(90deg) scale(.9)}}
+a{color:var(--mint)}.controls a{align-self:center}
 .qr{background:#fff;padding:1em;border-radius:12px;width:min(46vh,100%)}.qr svg{display:block;width:100%;height:auto}
-.url{font-size:1.3em;font-weight:bold;overflow-wrap:anywhere}
+.url{font-size:1.5em;letter-spacing:.15em;color:var(--lamp)}
 .table .controls{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
 .table .go{font-size:1.15em;padding-inline:1.4em}
 .table .result{grid-template-columns:1fr}
