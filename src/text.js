@@ -30,6 +30,8 @@ export const HINTS = {
   over: L('Over the line! Go back before the start', 'Über der Linie! Vor dem Start zurück'),
   front: L('Front sail is braking! Roll it in', 'Vorsegel bremst! Einrollen'),
   flap: L('The sail is flapping', 'Das Segel flattert'),
+  level: L('Leaning! Level the boat for more wind', 'Schräglage! Richtet das Boot auf: mehr Wind'),
+  shadow: L('A boat is taking your wind!', 'Ein Boot nimmt euch den Wind!'),
   ok: L('Full power!', 'Volle Kraft!'),
 };
 export const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

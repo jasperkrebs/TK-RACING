@@ -11,7 +11,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 export const NO_GO = 38 * DEG;   // no drive closer to the wind than this
 const TIP = .56;                 // radians of heel where the boat starts to fall by itself
 const CAPSIZE = 1.0;             // no way back
-const FLY = .3;                  // heel that lifts one hull just clear of the water
+const LEVEL = .1;                // the best heel: nearly upright, the upwind hull just light
 const WEIGHT = .8;               // heel the crew can add or take away by leaning all the way
 const TOUCH = 5.5;               // boats closer than this bump
 
@@ -79,7 +79,7 @@ export class Race {
     this.boats = Array.from({ length: teams }, (_, i) => {
       const mid = i - (teams - 1) / 2, c = mid * Math.min(34, 100 / teams), g = this.gates[0], back = -62 - (i % 3) * 16, x = g.normal[0] * back + g.side[0] * c, z = g.normal[1] * back + g.side[1] * c, h = wrap(g.heading + PI);
       return { i, x, z, h, v: 3, heel: 0, heelV: 0, side: 1, sheet: .4, weight: 0, steer: 0, gate: 0, place: i + 1, finish: 0, time: null,
-        early: 0, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0, boom: .5, swing: 1, drive: 0, front: 0, frontWanted: false, kite: 0, foil: 0, foiling: false, flying: 0,
+        early: 0, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0, boom: .5, swing: 1, drive: 0, front: 0, frontWanted: false, kite: 0, foil: 0, foiling: false, level: 0, good: 0,
         lane: c, aim: mid * Math.min(3, 12 / teams), going: false, boost: 0, tack: 1, wobble: random() * 9, topSpeed: 0, capsizes: 0, rel: PI / 2, awa: PI / 2, zig: 48 * DEG, gustK: 1, inGust: false, waveRoll: 0, route: h, zigzag: false };
     });
     this.rank();
@@ -178,7 +178,8 @@ export class Race {
     const set = b.sheet * PI / 2;
     b.boom = Math.min(set, Math.max(awa, 4 * DEG));      // it cannot be blown further than the wind points
     const good = sailPower(set, awa, sailor ? 2 * DEG : 7 * DEG) * Math.abs(b.swing); // no push while it swings across
-    b.drive = twa < NO_GO - 6 * DEG ? 0 : good;
+    b.good = twa < NO_GO - 6 * DEG ? 0 : good;           // the sail angle alone
+    b.drive = b.good * (.65 + .35 * b.level);            // an upright sail catches more wind than one lying over
     b.luff = clamp(Math.max(b.trim > 0 ? 1.15 - good * 1.6 : 0, twa < NO_GO ? 1 - twa / NO_GO + .25 : 0), 0, 1);
 
     // --- front sail: 2 seconds to set, 5 to roll in; pulls hard downwind, only brakes towards the wind
@@ -191,7 +192,7 @@ export class Race {
     const q = b.wind / 8;
     const push = .7 * Math.pow(q, 1.5) * Math.pow(b.gustK, -.6) * Math.sin(Math.max(twa, 35 * DEG)) * power * (1 + b.front * .3) * (sailor ? .98 : .76)
       * (1 - .5 * smooth(.3, .8, b.side * b.heel)); // a sail that lies over spills its wind
-    const ideal = unlever(b.side * (FLY - push) / WEIGHT);
+    const ideal = unlever(b.side * (LEVEL - push) / WEIGHT);
     // in relaxed mode the crew also shifts a little by itself, against the way the boat is tipping
     const lean = ctl.sail === 'human' ? clamp(ctl.weight - (sailor ? 0 : Math.sign(b.heel) * .3 * smooth(.38, .7, Math.abs(b.heel))), -1, 1) : ideal;
     b.weight += (lean - b.weight) * (1 - Math.exp(-dt * 4));      // people need a moment to cross the boat
@@ -204,7 +205,7 @@ export class Race {
       const shakes = Math.max(0, ctl.shakes - (b.lastShakes ?? ctl.shakes)); b.lastShakes = ctl.shakes;
       b.righting += shakes * .065 + dt * (b.human ? .055 : .16);
       b.heel += (b.fell * (1.5 - .35 * clamp(b.righting)) + Math.sin(this.t * 2) * .04 - b.heel) * (1 - Math.exp(-dt * 4));
-      b.v *= Math.exp(-dt * 1.6); b.foil = Math.max(0, b.foil - dt * 3); b.flying = 0;
+      b.v *= Math.exp(-dt * 1.6); b.foil = Math.max(0, b.foil - dt * 3); b.level = 0;
       if (b.righting >= 1) { b.capsized = false; b.safe = 4; b.heelV = 0; b.tipping = 0; this.events.push({ type: 'upright', boat: b.i }); }
     } else {
       // past the balance point the boat wants to keep falling
@@ -218,9 +219,9 @@ export class Race {
         this.events.push({ type: 'capsize', boat: b.i });
       }
 
-      // --- one hull out of the water: less drag
+      // --- upright boat: the whole sail stands in the wind. The wind keeps pushing it over, so the crew has to earn this
       const lift = Math.abs(b.heel);
-      b.flying = smooth(.08, .2, b.side * b.heel) * (1 - smooth(.5, .68, lift));
+      const lean = b.side * b.heel; b.level = smooth(-.2, -.04, lean) * (1 - smooth(.2, .42, lean));
       // --- foils: the faster, the higher. The boat starts to lift early and rises bit by bit; it also sinks slowly,
       // so a turn or a badly set sail costs some height before it costs the flight.
       const turning = Math.abs(b.steer);
@@ -231,7 +232,7 @@ export class Race {
 
       // --- speed
       const flat = 1 - .4 * smooth(.6, .95, lift);
-      let goal = 10.4 * Math.pow(q, .5) * Math.pow(b.gustK, .35) * polar(rel) * pull(good) * flat * (1 + .16 * b.flying) * (1 + b.kite) * (1 + .5 * b.foil);
+      let goal = 10.4 * Math.pow(q, .5) * Math.pow(b.gustK, .35) * polar(rel) * pull(good) * flat * (1.05 + .3 * b.level) * (1 + b.kite) * (1 + .5 * b.foil);
       if (!b.human) { goal *= this.botPace(b);
         const back = -this.fromStart(b)[0]; if (this.clock < 0 && b.going && b.gate === 0) goal = Math.min(goal, Math.max(1.5, (back - 4) / Math.max(.6, -this.clock))); } // not over the line early
       b.early = this.clock > 0 ? Math.max(0, b.early - dt) : b.early;
@@ -242,7 +243,7 @@ export class Race {
       // quick to gather speed, slow to lose it: a boat in the air has hardly any drag
       b.v += (goal - b.v) * (1 - Math.exp(-dt * (goal > b.v ? (inGust ? 1 : .7) : .24 - .11 * b.foil)));
       b.v -= b.v * turning * turning * .075 * dt;                  // sharp turns cost a little speed
-      b.v = clamp(b.v - slope * 2.2 * (1 - b.foil * .85) * dt, .15, 26);
+      b.v = clamp(b.v - slope * 2.2 * (1 - b.foil * .85) * dt, .15, 29);
     }
     b.topSpeed = Math.max(b.topSpeed, b.v); b.rel = rel;
     const px = b.x, pz = b.z;
@@ -320,7 +321,7 @@ export class Race {
   // Pure bot boats wait a little for the people they are ahead of.
   botPace(b) {
     const people = this.boats.filter((o) => o.human && !o.finish);
-    return people.length && people.every((o) => o.place > b.place) ? .74 : .92;
+    return people.length && people.every((o) => o.place > b.place) ? .74 : .86;
   }
   botSteer(b) {
     let s = -wrap(b.route - b.h) * 2.2;

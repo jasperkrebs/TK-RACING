@@ -84,7 +84,7 @@ setInterval(() => { // tell every phone what to show
     if (!p.conn?.open) continue;
     const b = p.seat && phase === 'sail' ? race.boats[p.seat.boat] : null;
     p.conn.send({ t: 's', phase, seat: p.seat, mate: matePlayer(p)?.name ?? null, ready: !!p.ready, round, look: RACES[round]?.id,
-      points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, rel: b.awa, side: b.side, front: b.front, drive: b.drive, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel }) });
+      points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, rel: b.awa, side: b.side, front: b.front, level: b.level > .6, drive: b.drive, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel }) });
   }
 }, 120);
 let awayKey = '';
@@ -146,7 +146,8 @@ function hint(b) {
   if (b.early > 0 && race.clock > 0) return 'early';
   if (Math.abs(b.rel) * DEG < 34 && b.v < 2.6) return 'irons';
   if (b.kite < -.05) return 'front';
-  return b.drive > .88 ? 'ok' : b.luff > .45 ? 'flap' : null;
+  if (b.shadow && race.clock > 0) return 'shadow';
+  return b.drive > .88 ? 'ok' : b.luff > .45 ? 'flap' : b.good > .85 && b.level < .5 ? 'level' : null;
 }
 function onEvent(e) {
   if (e.type === 'capsize') view.splash(e.boat);
@@ -166,7 +167,7 @@ function buildHuds() {
     <div class="next"><svg viewBox="0 0 60 60"><path d="M30 5 52 33 38 30 38 55 22 55 22 30 8 33Z"/></svg><span></span></div><div class="then"><svg viewBox="0 0 60 60"><path d="M30 5 52 33 38 30 38 55 22 55 22 30 8 33Z"/></svg><span></span></div>
     <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><g><path class="arrow" d="M50 27 39 11 47 13 47 -3 53 -3 53 13 61 11Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="boom" d="M50 42V74"/></svg>
     <canvas class="map"></canvas><p class="say"><span></span><i></i></p>
-    <div class="tag after"></div><div class="tag next1"><b></b><span></span></div><div class="boost"><span class="gust">${L('Gust!', 'Böe!')}</span><span>${L('Foils', 'Foils')}</span><span>${L('Hull up', 'Rumpf hoch')}</span><span>${L('Front sail', 'Vorsegel')}</span></div>
+    <div class="tag after"></div><div class="tag next1"><b></b><span></span></div><div class="boost"><span class="gust">${L('Gust!', 'Böe!')}</span><span>${L('Foils', 'Foils')}</span><span>${L('Level', 'Aufrecht')}</span><span>${L('Front sail', 'Vorsegel')}</span></div>
     <div class="trim"><em style="font-style:normal"></em><b></b><div class="gauge"><i></i></div></div></div>`).join('');
   huds = [...$('huds').children].map((e) => { const q = (s) => e.querySelector(s);
     return { place: q('.place b'), arrow: q('.next svg'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), nogo: q('.nogo'), boom: q('.boom'), then: q('.then'), thenA: q('.then svg'), thenT: q('.then span'), after: q('.after'), tag: q('.next1'), tagN: q('.next1 b'), tagD: q('.next1 span'), gust: q('.gust'), boost: [...e.querySelectorAll('.boost span:not(.gust)')], map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
@@ -193,11 +194,11 @@ function hud(t) {
     }
     set(h.kn, `${Math.round(b.v * 1.944)} kn`); h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
     h.boom.setAttribute('transform', `rotate(${-b.boom * b.swing * DEG} 50 42)`);
-    h.gust.hidden = !b.inGust; h.boost[0].style.setProperty('--lift', `${b.foil * 100}%`); h.boost[1].className = b.flying > .5 ? 'on' : ''; h.boost[2].className = b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
+    h.gust.hidden = !b.inGust; h.boost[0].style.setProperty('--lift', `${b.foil * 100}%`); h.boost[1].className = b.level > .6 ? 'on' : ''; h.boost[2].className = b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
     const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : flash[i] > t && hi !== 'shake' ? L('Flying gate! Boost', 'Tor im Flug! Schub') : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
     h.say.hidden = !big; set(h.text, big); h.say.classList.toggle('calm', !!b.finish || flash[i] > t || big === HINTS.zigzag);
     h.bar.hidden = !b.capsized; h.bar.style.setProperty('--p', `${clamp(b.righting) * 100}%`);
-    set(h.trim, ['flap', 'ok'].includes(hi) ? HINTS[hi] : b.shadow ? L('In wind shadow', 'Im Windschatten') : L('Sail power', 'Segelkraft'));
+    set(h.trim, ['flap', 'ok', 'level', 'shadow'].includes(hi) ? HINTS[hi] : L('Sail power', 'Segelkraft'));
   });
   if (t - (hud.map ?? 0) > 100) { hud.map = t; huds.forEach((h, i) => drawMap(h.map, race, i)); }
   const c = $('count'), left = Math.ceil(-race.clock), pre = race.clock < 0;

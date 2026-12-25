@@ -56,8 +56,9 @@ Believable to sailors, playable for everyone else.
   - Nothing shows where the sweet spot is. The crew finds it by feel: the power bar on the TV, the sail filling or flapping, and the sound.
 - **Goal:** people who know real sailing should do better than people who only know racing games.
 - **Apparent wind:** the arrow on the dial shows the wind the moving boat feels. It swings forward as the boat speeds up, so the sail has to come in, and out again when the boat slows down. (Softened: a quarter of the real effect, so that all sail angles stay in play.)
-- **Heel:** wind tips the boat, crew weight holds it. The upwind hull just clear of the water is fastest. Past about 32° the boat falls by itself. A heeled sail spills wind. *Relaxed* softens the wind's push and the crew helps a little.
+- **Heel:** wind tips the boat, crew weight holds it. An upright boat is fastest (up to about 30% more than a leaning one), because the whole sail stands in the wind. Past about 32° the boat falls by itself. A heeled sail spills wind. *Relaxed* softens the wind's push and the crew helps a little.
 - **Crew weight:** the phone's tilt has a long range (52°). First the crew crosses the deck to the rail, then it hangs outside on the trapeze; the lever grows with distance. Crossing takes a moment, so start before the turn.
+- **Wind shadow:** up to 40 m downwind of another boat you get up to a third less wind; the screen says so.
 - **Weather helm:** a heeled boat pulls towards the wind (strong in *Sailor*).
 - **Foils:** the boat rises bit by bit from about 13 knots, up to 50% faster at full height, and sinks slowly. Sharp turns cost height, wide ones hardly any. Passing a gate in the air gives a short boost.
 - **Angles:** straight downwind is slow; gybing at about 140° gets there faster. Upwind about 45–50°.
