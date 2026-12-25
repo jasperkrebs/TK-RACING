@@ -18,11 +18,9 @@ button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
 .dial{position:absolute;top:calc(1*var(--u));right:calc(1*var(--u));width:calc(8.2*var(--u));overflow:visible}
 .dial .rim{fill:var(--paper);stroke:var(--ink);stroke-width:3}.dial .nogo{fill:#cf3f2a44}.dial .arrow{fill:var(--red)}.dial .hull{fill:none;stroke:var(--ink);stroke-width:3}
 .dial .boom{stroke:var(--team);stroke-width:7;stroke-linecap:round}
-.map{position:absolute;top:calc(10.2*var(--u));right:calc(1*var(--u));width:calc(6.2*var(--u));height:calc(9*var(--u));background:var(--paper);border:3px solid var(--ink);border-radius:8px}
-.next{position:absolute;top:calc(5*var(--u));left:calc(1*var(--u));display:flex;align-items:center;gap:.5em;background:var(--paper);border-radius:99px;padding:.2em 1em .2em .3em}
-.next svg{width:calc(3.4*var(--u));height:calc(3.4*var(--u))}.next path{fill:var(--red);stroke:var(--ink);stroke-width:3;stroke-linejoin:round}
-.then{position:absolute;top:calc(9.4*var(--u));left:calc(1*var(--u));display:flex;align-items:center;gap:.4em;background:#14243dcc;color:var(--paper);border-radius:99px;padding:.1em .9em .1em .3em;font-size:.9em}
-.then svg{width:calc(2.4*var(--u));height:calc(2.4*var(--u))}.then path{fill:#e8a184;stroke:var(--paper);stroke-width:2;stroke-linejoin:round}
+.map{position:absolute;right:calc(1*var(--u));bottom:calc(5.4*var(--u) + 1em);width:calc(11.5*var(--u));height:calc(11.5*var(--u));background:#6d929b;border:3px solid var(--paper);outline:3px solid var(--ink);border-radius:50%}
+.next{position:absolute;top:calc(5*var(--u));left:calc(1*var(--u));display:flex;align-items:center;gap:.5em;background:var(--paper);border-radius:99px;padding:.2em 1em}
+.then{position:absolute;top:calc(8.4*var(--u));left:calc(1*var(--u));display:flex;align-items:center;gap:.4em;background:#e8a184;color:var(--ink);border-radius:99px;padding:.1em .9em;font-size:.9em}
 .say{position:absolute;left:calc(1*var(--u));right:calc(1*var(--u));top:34%;text-align:center;font-size:1.5em;font-weight:800;line-height:1.15}
 .say span{display:inline-block;background:var(--red);color:#fff;padding:.25em .7em;border-radius:.6em}
 .say.calm span{background:var(--paper);color:var(--ink)}

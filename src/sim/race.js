@@ -15,6 +15,7 @@ const TIP = .56;                 // radians of heel where the boat starts to fal
 const CAPSIZE = 1.0;             // no way back
 const LEVEL = .1;                // the best heel: nearly upright, the upwind hull just light
 const WEIGHT = .8;               // heel the crew can add or take away by leaning all the way
+const SMASH = 5;                 // boats that meet faster than this (m/s) both go over
 const TOUCH = 5.5;               // boats closer than this bump
 
 // Speed by angle to the wind, 0..1
@@ -224,7 +225,7 @@ export class Race {
       b.righting += shakes * .065 + dt * (b.human ? .055 : .16);
       b.heel += (b.fell * (1.5 - .35 * clamp(b.righting)) + Math.sin(this.t * 2) * .04 - b.heel) * (1 - Math.exp(-dt * 4));
       b.v *= Math.exp(-dt * 1.6); b.foil = Math.max(0, b.foil - dt * 3); b.fv = b.edge = b.crash = 0; b.level = 0;
-      if (b.righting >= 1) { b.capsized = false; b.safe = 4; b.heelV = 0; b.tipping = 0; this.events.push({ type: 'upright', boat: b.i }); }
+      if (b.righting >= 1) { b.capsized = b.smashed = false; b.safe = 4; b.heelV = 0; b.tipping = 0; this.events.push({ type: 'upright', boat: b.i }); }
     } else {
       // past the balance point the boat wants to keep falling
       const falling = Math.sign(b.heel) * Math.max(0, Math.abs(b.heel) - TIP) * (sailor ? 1.9 : 1.55);
@@ -310,6 +311,12 @@ export class Race {
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const a = this.boats[i], b = this.boats[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01;
       if (d > TOUCH) continue;
+      const go = (s) => [-Math.sin(s.h) * s.v, -Math.cos(s.h) * s.v], [ax, az] = go(a), [bx, bz] = go(b), closing = ((ax - bx) * dx + (az - bz) * dz) / d;
+      if (closing > SMASH && this.clock > 8 && ![a, b].some((s) => s.capsized || s.finish || s.safe > 0)) { // a real crash: both crews swim, and have to shake. The crowd at the start only bumps
+        const over = Math.sign(Math.cos(a.h) * dx - Math.sin(a.h) * dz) || 1, across = Math.sign(-(Math.cos(b.h) * dx - Math.sin(b.h) * dz)) || 1;
+        for (const [s, way] of [[a, -over], [b, -across]]) { Object.assign(s, { capsized: true, smashed: true, fell: way, righting: 0, lastShakes: null, capsizes: s.capsizes + 1, hit: this.t }); s.v *= .5; this.events.push({ type: 'capsize', boat: s.i }); }
+        this.events.push({ type: 'smash', boat: a.i, other: b.i });
+      }
       const k = (TOUCH - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
       for (const s of [a, b]) { if (this.t - (s.hit ?? -9) > 2.5) { s.v *= .8; s.heelV += (this.random() - .5) * 1.2; if (s === a) this.events.push({ type: 'bump', boat: a.i, other: b.i }); s.hit = this.t; } }
     }
@@ -365,6 +372,9 @@ export class Race {
   botSteer(b) {
     let s = -wrap(b.route - b.h) * 2.2;
     for (const o of this.boats) { // keep clear of a boat alongside or just ahead
+      // where the two will be closest within the next three seconds
+      const vx = -Math.sin(o.h) * o.v + Math.sin(b.h) * b.v, vz = -Math.cos(o.h) * o.v + Math.cos(b.h) * b.v, px = o.x - b.x, pz = o.z - b.z, soon = clamp(-(px * vx + pz * vz) / (vx * vx + vz * vz + .01), 0, 3), miss = Math.hypot(px + vx * soon, pz + vz * soon);
+      if (o !== b && soon > 0 && miss < 9 && Math.hypot(px, pz) < 70) s -= (Math.sign(Math.cos(b.h) * (px + vx * soon) - Math.sin(b.h) * (pz + vz * soon)) || o.i - b.i) * (1 - miss / 9) * (1 - soon / 4) * 1.3;
       const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz), ahead = -Math.sin(b.h) * dx - Math.cos(b.h) * dz;
       if (o !== b && d < 14 && ahead > -3) s -= Math.sign(Math.cos(b.h) * dx - Math.sin(b.h) * dz || o.i - b.i) * (1 - d / 14) * .9;
     }

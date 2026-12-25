@@ -26,8 +26,8 @@ export function makeOcean(style, shared, waves, opts = {}) {
   const boats = Array.from({ length: opts.boats ?? 3 }, () => new THREE.Vector4()); // x, z, heading, speed 0..1
   const rings = boats.map(() => new THREE.Vector4()); // a splash that runs outwards: x, z, age, strength
   // what is painted on the water; the race view sets this for every boat
-  const paint = { uBox: { value: new THREE.Vector4() }, uStart: { value: new THREE.Vector4() }, uAfter: { value: new THREE.Vector4() }, uGate: { value: new THREE.Vector4() }, uGateInfo: { value: new THREE.Vector2() },
-    uPath: { value: new THREE.Vector4() }, uEnd: { value: new THREE.Vector2() }, uPaint: { value: ['#cf3f2a', '#e0a030', '#4d9a68'].map(rgb) } };
+  const paint = { uBox: { value: new THREE.Vector4() }, uStart: { value: new THREE.Vector4() }, uGate: { value: new THREE.Vector4() }, uGateInfo: { value: new THREE.Vector2() },
+    uPaint: { value: ['#cf3f2a', '#e0a030', '#4d9a68'].map(rgb) } };
   const mat = new THREE.ShaderMaterial({
     defines: { MODE: style.mode, BOATS: boats.length, ...(opts.gusts && { GUSTS: 1 }) },
     uniforms: { ...shared, uWaves: waves.uniform, uTotal: waves.total, uBoats: { value: boats }, uRings: { value: rings }, uWakeLen: { value: opts.wake ?? 75 }, uGusts: { value: gusts }, ...paint,
@@ -50,11 +50,7 @@ export function makeOcean(style, shared, waves, opts = {}) {
         return f; }
 
     #ifdef GUSTS
-      uniform vec4 uBox,uGate,uPath,uStart,uAfter; uniform vec2 uEnd,uGateInfo; uniform vec3 uPaint[3];
-      // one leg of the guide line: chevrons running towards the goal
-      float chevrons(vec2 p,vec2 a,vec2 b,float skip){ vec2 d=b-a; float L=length(d); if(L<4.) return 0.; d/=L; vec2 q=p-a; float s=dot(q,d),l=abs(q.x*d.y-q.y*d.x);
-        float f=fract((s+l*.95)/13.-uTime*1.1), w=fwidth((s+l)/13.)+.01; if(w>.6) return 0.;
-        return smoothstep(-w,w,f-.05)*smoothstep(-w,w,.42-f)*aa(3.1-l)*step(skip,s)*step(s,L)*smoothstep(skip,skip+8.,s); }
+      uniform vec4 uBox,uGate,uStart; uniform vec2 uGateInfo; uniform vec3 uPaint[3];
       // broadcast graphics painted on the sea: start box, lines, course edge
       vec3 painted(vec3 col,vec2 p,float d){
         vec2 up=-uTravel, rt=vec2(-up.y,up.x), k=vec2(dot(p,up),dot(p,rt));
@@ -66,16 +62,14 @@ export function makeOcean(style, shared, waves, opts = {}) {
         if(uStart.x>.5){ // before and just after the start; n = across the line, m = along it
           float n=dot(p,uStart.zw), m=dot(p,vec2(-uStart.w,uStart.z)), line=aa(1.5-abs(n))*aa(uStart.y-abs(m)); vec3 lc=uStart.x<1.5?red:go;
           if(uStart.x<1.5){ float box=step(n,0.)*step(out1,0.);
-            col=mix(col,mix(col,cream,.55),box*aa(abs(fract((n-abs(m))/22.-uTime*.25)-.5)-.38)*.9); col=mix(col,go,box*.42);
+            col=mix(col,go,box*.42);
             float side=step(0.,n)*step(n,26.)*aa(uStart.y-abs(m)); col=mix(col,red,side*(.3+.35*hatch)); }
           col=mix(col,cream,aa(2.6-abs(n))*aa(uStart.y+1.-abs(m))); col=mix(col,lc,line);
         }
         if(uGateInfo.y>.5){ vec2 q=p-uGate.xy; float a=dot(q,uGate.zw), b=dot(q,vec2(-uGate.w,uGate.z)); float in1=aa(uGateInfo.x-abs(a));
           if(uGateInfo.y>1.5){ float ch=mod(floor(a/2.5)+floor(b/2.5),2.); col=mix(col,mix(uInk,cream,ch),aa(5.-abs(b))*in1); }
           else { col=mix(col,cream,aa(2.4-abs(b))*in1); col=mix(col,red,aa(1.5-abs(b))*in1); } }
-        float g=max(chevrons(p,uPath.xy,uPath.zw,9.),chevrons(p,uPath.zw,uEnd,0.));
-        col=mix(col,cream,chevrons(p,uAfter.xy,uAfter.zw,12.)*.42);   // and on to the gate after that
-        return mix(col,cream,g*.88);
+        return col;
       }
     #endif
       void main(){

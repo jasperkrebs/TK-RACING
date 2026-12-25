@@ -32,16 +32,11 @@ export function makeCourse(style, shared, race, height) {
   for (let c = c0 + 26; c < c1; c += 26) { edge(u0, c); edge(u1, c); }
   for (const f of floats) group.add(f.o);
   const scenery = makeScenery(place, shared, race, height); group.add(scenery.group);
-  // a big arrow floating over the next gate
-  const marker = new THREE.Group(), markPaint = flat(shared, NEXT), markInk = outline(shared, .16);
-  for (const [g, y] of [[new THREE.ConeGeometry(4.2, 6.5, 4).rotateX(Math.PI), 0], [new THREE.BoxGeometry(2.6, 5, 2.6), 5.4]]) for (const m of [markPaint, markInk]) { const o = new THREE.Mesh(g, m); o.position.y = y; marker.add(o); }
-  group.add(marker); let now = 0;
   const last = race.gates.length - 1;
   return { group,
-    step(t) { now = t; scenery.step(t); floats.forEach((f, i) => { f.o.position.set(f.x, height(f.x, f.z, t) + (f.line ? .1 : .3), f.z); if (!f.line) f.o.rotation.set(Math.sin(t * 1.3 + i) * .12, 0, Math.cos(t * 1.1 + i) * .14); }); },
+    step(t) { scenery.step(t); floats.forEach((f, i) => { f.o.position.set(f.x, height(f.x, f.z, t) + (f.line ? .1 : .3), f.z); if (!f.line) f.o.rotation.set(Math.sin(t * 1.3 + i) * .12, 0, Math.cos(t * 1.1 + i) * .14); }); },
     // colour the gates as one boat sees them
-    view(next) { const n = race.gates[next]; marker.visible = !!n;
-      if (n) { marker.position.set(n.x, (n.start ? 15 : 39) + Math.sin(now * 3) * 1.6, n.z); marker.rotation.y = now * 1.2; markPaint.uniforms.uColor.value = next === last ? gold : red; }
+    view(next) {
       for (const g of gates) g.paint.uniforms.uColor.value = g.ids.includes(next) ? (next === last ? gold : red) : g.ids.includes(next + 1) ? (next + 1 === last ? gold : after) : other; } };
 }
 
@@ -50,9 +45,9 @@ function makeScenery(place, shared, race, height) {
   const group = new THREE.Group(), coast = pot(), boats = [], gulls = [];
   let seed = 11 + race.cfg.id.length * 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const [u0, u1, c0, c1] = race.cfg.bounds, um = (u0 + u1) / 2, cm = (c0 + c1) / 2;
-  for (let i = 0; i < 9; i++) {
-    const a = (i + rnd() * .6) / 9 * Math.PI * 2, far = 1 + (55 + rnd() * 90) / 300, [x, z] = race.world(um + Math.cos(a) * (u1 - um) * 1.12 * far, cm + Math.sin(a) * (c1 - cm) * 1.12 * far);
-    const [mx, mz] = race.world(um, cm); coast.at(x, 0, z, Math.atan2(mx - x, mz - z) + (rnd() - .5) * .8); place.island(coast, 9 + rnd() * 12, rnd, i); // its front faces the course
+  for (let i = 0; i < 9; i++) { // just outside the edge, all the way round, and big enough to see where you are
+    const a = (i + rnd() * .6) / 9 * Math.PI * 2, size = 15 + rnd() * 14, out = size * 1.5 + 14 + rnd() * 30, cu = Math.cos(a), cc = Math.sin(a), m = Math.max(Math.abs(cu), Math.abs(cc));
+    const [x, z] = race.world(um + cu / m * (u1 - um + out), cm + cc / m * (c1 - cm + out)), [mx, mz] = race.world(um, cm); coast.at(x, 0, z, Math.atan2(mx - x, mz - z) + (rnd() - .5) * .8); place.island(coast, size, rnd, i); // its front faces the course
   }
   group.add(coast.pour(shared, .12));
   for (let i = 0; i < 6; i++) { // spectators outside the course edge
