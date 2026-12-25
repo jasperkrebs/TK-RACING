@@ -1,0 +1,161 @@
+import * as THREE from 'three';
+import { WAVES_GLSL, TRAVEL } from './waves.js';
+import { COMMON, rgb } from './materials.js';
+
+// Rings that get wider with distance: fine detail near the boat, horizon for free.
+function ringGrid(rings, spokes, r0, r1) {
+  const pos = [0, 0, 0], idx = [];
+  for (let r = 0; r < rings; r++) {
+    const rad = r0 * Math.pow(r1 / r0, r / (rings - 1));
+    for (let s = 0; s < spokes; s++) {
+      const a = (s / spokes) * Math.PI * 2;
+      pos.push(Math.cos(a) * rad, 0, Math.sin(a) * rad);
+      const n = (s + 1) % spokes, at = 1 + r * spokes;
+      if (r === 0) idx.push(0, 1 + n, 1 + s);
+      else idx.push(at - spokes + s, at + n, at + s, at - spokes + s, at - spokes + n, at + n);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+export function makeOcean(style, shared, waves) {
+  const boats = [0, 1, 2].map(() => new THREE.Vector4()); // x, z, heading, speed 0..1
+  const mat = new THREE.ShaderMaterial({
+    defines: { MODE: style.mode },
+    uniforms: { ...shared, uWaves: waves.uniform, uTotal: waves.total, uBoats: { value: boats },
+      uC: { value: style.sea4.map(rgb) }, uSky: { value: rgb(style.sky[1]) }, uCenter: { value: new THREE.Vector2() },
+      uTravel: { value: new THREE.Vector2(Math.cos(TRAVEL), Math.sin(TRAVEL)) } },
+    vertexShader: `${WAVES_GLSL} uniform vec2 uCenter; varying vec2 vP; varying vec3 vW;
+      void main(){ vP=position.xz+uCenter; float far=1.-smoothstep(350.,1100.,length(position.xz));
+      vW=vec3(vP.x,0.,vP.y)+waveOffset(vP)*far; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
+    fragmentShader: `${COMMON} ${WAVES_GLSL}
+      uniform vec3 uC[4],uSky; uniform vec4 uBoats[3]; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
+
+      float wake(vec2 p){ float f=0.;
+        for(int i=0;i<3;i++){ vec4 b=uBoats[i]; vec2 d=p-b.xy; float c=cos(b.z),s=sin(b.z);
+          vec2 l=vec2(c*d.x-s*d.y, s*d.x+c*d.y); float back=l.y+4.5; if(back<0.||back>75.) continue;
+          float hull=abs(abs(l.x)-2.1), fade=(1.-back/75.)*b.w;
+          f=max(f,(1.-smoothstep(.0,.55+back*.045,hull))*fade*1.25);
+          f=max(f,(1.-smoothstep(0.,.35+back*.03,abs(abs(l.x)-2.4-back*.3)))*fade*.8); }
+        return f; }
+
+      void main(){
+        vec4 wn=waveNormal(vP); vec3 N=wn.xyz, V=cameraPosition-vW; float d=length(V); V/=d;
+        float near=1.-smoothstep(60.,260.,d);
+        float h=vW.y/uTotal;                       // -1 trough .. 1 peak
+        float face=dot(N.xz,uTravel);              // + on the front of a wave
+        float across=dot(vec2(-uTravel.y,uTravel.x),vP), along=dot(uTravel,vP);
+        float warp=fbm(vP*.07+uTime*.02);
+        float gust=smoothstep(.56,.72,fbm(vP*.014-uTravel*uTime*.09));
+        vec2 ce=cells(vP*.75+warp*2.,uTime*.7), cb=cells(vP*.2+warp,uTime*.4);
+        float crest=h*1.15+(1.-wn.w)*.55;
+        float wk=wake(vW.xz+(warp-.5)*1.2);
+        float foam=max(crest-.62-ce.x*.42-cb.x*.2+warp*.25, wk-.35-ce.x*.55);
+        vec3 col;
+
+      #if MODE==0
+        // Flat plates of blue; lines run up the face of each wave as in the old prints.
+        float tone=h*.75+dot(N,uLight)*.5-.18+(warp-.5)*.35;
+        col=mix(uC[0],uC[1],aa(tone-.05)); col=mix(col,uC[2],aa(tone-.52));
+        float u=(across+warp*9.+sin(along*.12)*1.2)/2.7, l=abs(fract(u)-.5)*2., fw=fwidth(u);
+        float on=smoothstep(-.03,.07,face+.03)*(1.-smoothstep(.25,.7,fw));
+        float wd=.34+.3*smoothstep(-.5,.7,h);
+        float aw=fw*2.+.02;
+        float st=smoothstep(-aw,aw,wd-l), inner=smoothstep(-aw,aw,wd-.2-l);
+        col=mix(col,mix(uC[2],uC[3],.35),st*on*.95); col=mix(col,uC[1],inner*on*.8);
+        float thin=abs(fract(along/3.4+warp*3.)-.5)*2.;
+        col=mix(col,uC[0],(1.-smoothstep(.0,.1,thin-.02))*(1.-on)*near*.55);
+        col=mix(col,uC[0],gust*.35);
+        col=mix(col,uInk,aa(foam+.075)*(1.-aa(foam))*near);
+        vec3 fc=mix(uC[3],uC[2],aa(ce.x-.47)*aa(.16-foam)*near*.8);
+        col=mix(col,fc,aa(foam));
+      #elif MODE==1
+        // Clean bright water with a drifting web of white foam.
+        float tone=h*.55+.5+(warp-.5)*.3;
+        col=mix(uC[0],uC[1],smoothstep(.2,.6,tone)); col=mix(col,uC[2],aa(tone-.82)*.75);
+        col=mix(col,uC[0]*.92,(1.-aa(dot(N,uLight)-.7))*.5);
+        vec2 w1=cells(vP*.17+vec2(warp*1.2,uTime*.05),uTime*.5);
+        float web=w1.y-w1.x, wide=.035+.05*noise(vP*.09+uTime*.1);
+        float lines=(1.-smoothstep(wide,wide+.02+fwidth(web),web))*smoothstep(.42,.55,noise(vP*.045+7.));
+        vec2 w2=cells(vP*.17+vec2(warp*1.2+.12,uTime*.05+.16),uTime*.5);
+        float sh=(1.-smoothstep(wide,wide+.04,w2.y-w2.x))*smoothstep(.42,.55,noise(vP*.045+7.));
+        col=mix(col,uC[0],sh*.55*near); col=mix(col,uC[3],lines*.92*(1.-smoothstep(120.,380.,d)));
+        col=mix(col,uC[0],gust*.45);
+        float gl=aa(noise(vP*vec2(1.3,.5)+uTime*.9)-.86)*near; col=mix(col,uC[3],gl*.8);
+        foam+=.12; col=mix(col,uC[2],aa(foam+.09)); col=mix(col,uC[3],aa(foam));
+      #else
+        // Real light on the water, drawn with the print's palette, lines and foam.
+        vec3 n=normalize(N+vec3(noise(vP*.9+uTime*.8)-.5,0.,noise(vP*.9-uTime*.7+9.)-.5)*.35*near);
+        float fres=pow(1.-max(dot(n,V),0.),4.);
+        float thinw=smoothstep(.05,.95,h+.25)*max(0.,.35+face*1.6);   // light through the crest
+        col=mix(uC[0],uC[1],smoothstep(-.5,.75,h+(warp-.5)*.4));
+        col=mix(col,uC[2],clamp(thinw,0.,1.)*.85);
+        col=mix(col,uSky,floor(clamp(fres,0.,1.)*6.+.5)/6.*.62);
+        float u=(across+warp*8.+sin(along*.12)*1.1)/2.3, l=abs(fract(u)-.5)*2., fw=fwidth(u);
+        float on=smoothstep(.02,.14,face)*(1.-smoothstep(.2,.6,fw));
+        float st=smoothstep(-.03-fw*2.,.03+fw*2.,.2+.22*h-l);
+        col=mix(col,mix(uC[2],uC[3],.3),st*on*.6);
+        vec3 H=normalize(V+uLight); float sp=pow(max(dot(n,H),0.),90.);
+        col=mix(col,vec3(1.,.93,.74),aa(sp-.32)*.95);
+        col=mix(col,vec3(1.,.8,.5),smoothstep(.02,.4,pow(max(dot(n,H),0.),22.))*.2);
+        col=mix(col,uC[0],gust*.4);
+        col=mix(col,uC[0],aa(foam+.05)*(1.-aa(foam))*near*.75);
+        float lit=.5+.5*dot(N,uLight);
+        vec3 fc=mix(vec3(.62,.76,.83),uC[3],smoothstep(.35,.62,lit+foam*.6));
+        fc=mix(fc,uC[2],aa(ce.x-.5)*aa(.14-foam)*near*.6);
+        col=mix(col,fc,aa(foam));
+      #endif
+        gl_FragColor=vec4(finish(col,d),1.);
+      }`,
+  });
+  const mesh = new THREE.Mesh(ringGrid(210, 300, .6, 2600), mat);
+  mesh.frustumCulled = false;
+  return { mesh, boats, center: (x, z) => mat.uniforms.uCenter.value.set(x, z) };
+}
+
+// A single towering breaker: scenery here, a course hazard in the game.
+export function makeGreatWave(style, shared) {
+  const P = [[-3, -.1], [-2, .14], [-1.2, .42], [-.5, .8], [0, 1], [.42, 1.02], [.78, .86], [.98, .6], // over the top to the tip
+    [.8, .72], [.5, .8], [.2, .66], [.05, .4], [.18, .14], [.7, -.02], [1.6, -.1]].map(([x, y]) => new THREE.Vector3(x, y, 0));
+  const curve = new THREE.CatmullRomCurve3(P), U = 90, V = 420, pos = [], uv = [], idx = [];
+  const TIP = 7 / 14;
+  for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) {
+    const v = j / V, u = i / U, p = curve.getPoint(u);
+    const env = Math.pow(Math.sin(Math.PI * Math.min(1, v * .98 + .01)), .8) * (1 - .35 * v), curl = Math.min(1, env * 1.25);
+    const near = Math.exp(-Math.pow((u - TIP) / .05, 2));
+    const f = Math.pow(Math.abs(Math.sin(v * 71 + 2 * Math.sin(v * 23))), .6) * .16 + Math.abs(Math.sin(v * 190)) * .06;
+    let x = p.x * curl + near * f * curl * .9, y = p.y * env - near * f * env * 1.3;
+    pos.push(x, y, (v - .5) * 5 + near * Math.sin(v * 140) * .015); uv.push(u, v);
+    if (i < U && j < V) { const a = j * (U + 1) + i, b = a + U + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, defines: { MODE: style.mode },
+    uniforms: { ...shared, uC: { value: style.sea4.map(rgb) } },
+    vertexShader: `varying vec2 vU; varying vec3 vW,vN; varying float vY; void main(){ vU=uv; vY=position.y; vN=normalize(mat3(modelMatrix)*normal);
+      vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `${COMMON} uniform float uTime; uniform vec3 uC[4]; varying vec2 vU; varying vec3 vW,vN; varying float vY;
+      void main(){ float d=distance(vW,cameraPosition), side=vU.x-.5;
+        float warp=noise(vec2(vU.v*0.+vU.y*14.,vU.x*5.));
+        float s=vU.y*46.+warp*1.6, l=abs(fract(s)-.5)*2., fw=fwidth(s)*2.+.02;
+        vec3 col=mix(uC[0],uC[1],smoothstep(.0,.9,vY));
+        float st=smoothstep(-fw,fw,.52-l), in2=smoothstep(-fw,fw,.2-l);
+        col=mix(col,mix(uC[2],uC[3],MODE==0?.45:.1),st*(MODE==0?1.:.7)); col=mix(col,uC[1],in2*(MODE==0?.9:.5));
+        vec2 q=vec2(vU.y*60.,vU.x*26.-uTime*.25); vec2 ce=cells(q,uTime*.6), cb=cells(q*.35,uTime*.3);
+        float f=(side<0.?.13:.1)-abs(side+.015)-ce.x*.06-cb.x*.06;
+        col=mix(col,uC[0],aa(f+.017)*(1.-aa(f)));
+        vec3 fc=mix(uC[3],uC[2],aa(ce.x-.46)*.75); if(MODE==2) fc*=mix(vec3(.78,.86,.95),vec3(1.),smoothstep(-.2,.3,dot(normalize(vN),vec3(-.4,.8,.3))));
+        col=mix(col,fc,aa(f));
+        float base=.1-vY-ce.x*.12; col=mix(col,uC[3],aa(base));
+        gl_FragColor=vec4(finish(col,d*.8),1.); }`.replace('vU.v*0.+', ''),
+  });
+  const m = new THREE.Mesh(g, mat);
+  m.frustumCulled = false;
+  return m;
+}
