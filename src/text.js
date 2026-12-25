@@ -15,7 +15,7 @@ export const TEAMS = [
 ];
 export const ROLES = { helm: L('Helm', 'Steuer'), sail: L('Sail', 'Segel') };
 export const RACE_TEXT = {
-  morning: [L('Morning breeze', 'Morgenbrise'), L('Light wind, flat sea. Up to the red gate and back, twice.', 'Leichter Wind, ruhige See. Zum roten Tor und zurück, zweimal.')],
+  morning: [L('Morning breeze', 'Morgenbrise'), L('Light wind, flat sea. Up to the red gate and back, twice. A good day to learn flying.', 'Leichter Wind, ruhige See. Zum roten Tor und zurück, zweimal. Ideal, um Fliegen zu üben.')],
   afternoon: [L('Fresh afternoon', 'Frischer Nachmittag'), L('A fast triangle with gusts. Dark patches on the water are gusts.', 'Ein schnelles Dreieck mit Böen. Dunkle Flecken auf dem Wasser sind Böen.')],
   storm: [L('The great wave', 'Die große Welle'), L('Strong wind, big sea, zigzag gates. Watch your balance!', 'Starker Wind, hohe See, Tore im Zickzack. Achtet aufs Gleichgewicht!')],
 };
@@ -24,12 +24,13 @@ export const HINTS = {
   leanR: L('Tipping! Lean RIGHT or open the sail', 'Ihr kippt! Nach RECHTS lehnen oder Segel öffnen'),
   irons: L('Facing the wind: turn away from it', 'Bug im Wind: vom Wind wegdrehen'),
   off: L('Outside the course: turn back', 'Außerhalb der Strecke: umdrehen'),
-  early: L('Too early! Slow for a moment', 'Frühstart! Kurz langsamer'),
+  early: L('Started too early! Slow for a moment', 'Frühstart! Kurz langsamer'),
   shake: L('Capsized! Shake your phones!', 'Gekentert! Handys schütteln!'),
   zigzag: L('Goal is upwind: zigzag to it', 'Ziel liegt im Wind: im Zickzack hin'),
-  in: L('Sail angle too wide', 'Segel zu weit offen'),
-  out: L('Open the sail wider', 'Segel weiter öffnen'),
-  ok: L('Perfect angle!', 'Perfekter Winkel!'),
+  over: L('Over the line! Go back before the start', 'Über der Linie! Vor dem Start zurück'),
+  front: L('Front sail is braking! Roll it in', 'Vorsegel bremst! Einrollen'),
+  flap: L('The sail is flapping', 'Das Segel flattert'),
+  ok: L('Full power!', 'Volle Kraft!'),
 };
 export const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const ordinal = (n) => (de ? `${n}.` : ['1st', '2nd', '3rd'][n - 1] ?? `${n}th`);

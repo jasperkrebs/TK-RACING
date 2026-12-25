@@ -26,13 +26,15 @@
 </main>
 <main id="sail">
   <p class="top"></p>
+  <svg id="tip" viewBox="-60 -42 120 54" aria-hidden="true"><path d="M-55 8H55"/><g id="hulls"><path d="M-28 0H28M0 0V-38"/><path d="M-34-6H-20V2Q-27 9-34 2ZM20-6H34V2Q27 9 20 2Z"/></g></svg>
   <div id="lean"><i></i></div>
   <svg id="sheet" viewBox="-125 -122 250 244">
     <g id="wind"><path d="M0-84-15-107-5-104V-121H5V-104L15-107Z"/></g>
-    <path id="arc" d="M-100 0A100 100 0 0 0 100 0"/><path id="best"/>
+    <path id="arc" d="M-100 0A100 100 0 0 0 100 0"/>
     <path id="boat" d="M0-78Q34-20 24 62H-24Q-34-20 0-78Z"/>
     <g id="boom"><path id="cloth" d="M0 0Q16 50 0 98"/><path id="spar" d="M0 0V98"/><circle id="knob" cy="98" r="15"/></g><circle id="mast" r="6"/>
   </svg>
+  <button type="button" id="front"><i></i><span></span></button>
   <div class="pads"><button type="button" data-hold="weight" data-v="-1">◀</button><button type="button" data-hold="weight" data-v="1">▶</button></div>
   <p class="hint"></p>
 </main>

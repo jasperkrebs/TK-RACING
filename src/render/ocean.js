@@ -22,18 +22,21 @@ function ringGrid(rings, spokes, r0, r1) {
 }
 
 export function makeOcean(style, shared, waves, opts = {}) {
-  const gusts = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)); // x, z, radius, strength; the race fills these
+  const gusts = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 1, 0)); // x, z, radius, strength; the race fills these
   const boats = Array.from({ length: opts.boats ?? 3 }, () => new THREE.Vector4()); // x, z, heading, speed 0..1
+  // what is painted on the water; the race view sets this for every boat
+  const paint = { uBox: { value: new THREE.Vector4() }, uStart: { value: new THREE.Vector3() }, uGate: { value: new THREE.Vector4() }, uGateInfo: { value: new THREE.Vector2() },
+    uPath: { value: new THREE.Vector4() }, uEnd: { value: new THREE.Vector2() }, uPaint: { value: ['#cf3f2a', '#e0a030', '#4d9a68'].map(rgb) } };
   const mat = new THREE.ShaderMaterial({
     defines: { MODE: style.mode, BOATS: boats.length, ...(opts.gusts && { GUSTS: 1 }) },
-    uniforms: { ...shared, uWaves: waves.uniform, uTotal: waves.total, uBoats: { value: boats }, uWakeLen: { value: opts.wake ?? 75 }, uGusts: { value: gusts },
+    uniforms: { ...shared, uWaves: waves.uniform, uTotal: waves.total, uBoats: { value: boats }, uWakeLen: { value: opts.wake ?? 75 }, uGusts: { value: gusts }, ...paint,
       uC: { value: style.sea4.map(rgb) }, uSky: { value: rgb(style.sky[1]) }, uCenter: { value: new THREE.Vector2() },
       uTravel: { value: new THREE.Vector2(Math.cos(TRAVEL), Math.sin(TRAVEL)) } },
     vertexShader: `${WAVES_GLSL} uniform vec2 uCenter; varying vec2 vP; varying vec3 vW;
       void main(){ vP=position.xz+uCenter; float far=1.-smoothstep(350.,1100.,length(position.xz));
       vW=vec3(vP.x,0.,vP.y)+waveOffset(vP)*far; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     fragmentShader: `${COMMON} ${WAVES_GLSL}
-      uniform vec3 uC[4],uSky; uniform vec4 uBoats[BOATS],uGusts[8]; uniform float uWakeLen; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
+      uniform vec3 uC[4],uSky; uniform vec4 uBoats[BOATS],uGusts[10]; uniform float uWakeLen; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
 
       float wake(vec2 p){ float f=0.;
         for(int i=0;i<BOATS;i++){ vec4 b=uBoats[i]; vec2 d=p-b.xy; float c=cos(b.z),s=sin(b.z);
@@ -43,6 +46,34 @@ export function makeOcean(style, shared, waves, opts = {}) {
           f=max(f,(1.-smoothstep(0.,.35+back*.03,abs(abs(l.x)-2.4-back*.3)))*fade*.8); }
         return f; }
 
+    #ifdef GUSTS
+      uniform vec4 uBox,uGate,uPath; uniform vec2 uEnd,uGateInfo; uniform vec3 uStart; uniform vec3 uPaint[3];
+      // one leg of the guide line: chevrons running towards the goal
+      float chevrons(vec2 p,vec2 a,vec2 b,float skip){ vec2 d=b-a; float L=length(d); if(L<4.) return 0.; d/=L; vec2 q=p-a; float s=dot(q,d),l=abs(q.x*d.y-q.y*d.x);
+        float f=fract((s+l*.95)/13.-uTime*1.1), w=fwidth((s+l)/13.)+.01; if(w>.6) return 0.;
+        return smoothstep(-w,w,f-.05)*smoothstep(-w,w,.42-f)*aa(3.1-l)*step(skip,s)*step(s,L)*smoothstep(skip,skip+8.,s); }
+      // broadcast graphics painted on the sea: start box, lines, course edge
+      vec3 painted(vec3 col,vec2 p,float d){
+        vec2 up=-uTravel, rt=vec2(-up.y,up.x), k=vec2(dot(p,up),dot(p,rt));
+        vec3 red=uPaint[0],gold=uPaint[1],go=uPaint[2],cream=uC[3];
+        float out1=max(max(uBox.x-k.x,k.x-uBox.y),max(uBox.z-k.y,k.y-uBox.w));
+        float hatch=aa(abs(fract((k.x+k.y)/9.)-.5)-.25);
+        col=mix(col,mix(col,uInk,.55),aa(out1)*(.35+.4*hatch));
+        col=mix(col,gold,aa(1.1-abs(out1))*.95);
+        if(uStart.x>.5){ // before and just after the start
+          float line=aa(1.5-abs(k.x))*aa(uStart.y-abs(k.y)); vec3 lc=uStart.x<1.5?red:go;
+          if(uStart.x<1.5){ float box=step(uBox.x,k.x)*step(k.x,0.)*step(out1,0.);
+            col=mix(col,mix(col,cream,.55),box*aa(abs(fract((k.x-k.y)/16.)-.5)-.38)*.9); col=mix(col,go,box*.42);
+            float side=step(0.,k.x)*step(k.x,26.)*aa(uStart.y-abs(k.y)); col=mix(col,red,side*(.3+.35*hatch)); }
+          col=mix(col,cream,aa(2.6-abs(k.x))*aa(uStart.y+1.-abs(k.y))); col=mix(col,lc,line);
+        }
+        if(uGateInfo.y>.5){ vec2 q=p-uGate.xy; float a=dot(q,uGate.zw), b=dot(q,vec2(-uGate.w,uGate.z)); float in1=aa(uGateInfo.x-abs(a));
+          if(uGateInfo.y>1.5){ float ch=mod(floor(a/2.5)+floor(b/2.5),2.); col=mix(col,mix(uInk,cream,ch),aa(5.-abs(b))*in1); }
+          else { col=mix(col,cream,aa(2.4-abs(b))*in1); col=mix(col,red,aa(1.5-abs(b))*in1); } }
+        float g=max(chevrons(p,uPath.xy,uPath.zw,9.),chevrons(p,uPath.zw,uEnd,0.));
+        return mix(col,cream,g*.88);
+      }
+    #endif
       void main(){
         vec4 wn=waveNormal(vP); vec3 N=wn.xyz, V=cameraPosition-vW; float d=length(V); V/=d;
         float near=1.-smoothstep(60.,260.,d);
@@ -52,7 +83,7 @@ export function makeOcean(style, shared, waves, opts = {}) {
         float warp=fbm(vP*.07+uTime*.02);
         float gust=smoothstep(.56,.72,fbm(vP*.014-uTravel*uTime*.09));
       #ifdef GUSTS
-        gust=0.; for(int i=0;i<8;i++){ vec4 g=uGusts[i]; if(g.w>0.) gust=max(gust,g.w*(1.-smoothstep(.6,1.,length(vW.xz-g.xy)/g.z+(warp-.5)*.5))); }
+        gust=0.; for(int i=0;i<10;i++){ vec4 g=uGusts[i]; if(g.w>0.) gust=max(gust,g.w*(1.-smoothstep(.6,1.,length(vW.xz-g.xy)/g.z+(warp-.5)*.5))); }
       #endif
         vec2 ce=cells(vP*.75+warp*2.,uTime*.7), cb=cells(vP*.2+warp,uTime*.4);
         float crest=h*1.15+(1.-wn.w)*.55;
@@ -115,12 +146,15 @@ export function makeOcean(style, shared, waves, opts = {}) {
         fc=mix(fc,uC[2],aa(ce.x-.5)*aa(.14-foam)*near*.6);
         col=mix(col,fc,aa(foam));
       #endif
+      #ifdef GUSTS
+        col=painted(col,vW.xz,d);
+      #endif
         gl_FragColor=vec4(finish(col,d),1.);
       }`,
   });
   const mesh = new THREE.Mesh(ringGrid(210, 300, .6, 2600), mat);
   mesh.frustumCulled = false;
-  return { mesh, boats, gusts, center: (x, z) => mat.uniforms.uCenter.value.set(x, z) };
+  return { mesh, boats, gusts, paint, center: (x, z) => mat.uniforms.uCenter.value.set(x, z) };
 }
 
 // A single towering breaker: scenery here, a course hazard in the game.
