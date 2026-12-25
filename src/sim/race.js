@@ -306,8 +306,9 @@ export class Race {
     if (this.clock < 0 && b.gate === 0) {
       // sail away from the line, turn, and come back at full speed
       const back = Math.max(0, -this.fromStart(b)[0]), away = Math.abs(wrap(b.h - g.heading)) > PI / 2;
-      if (!b.going && -this.clock < back / 11 + (away ? 6 : 1)) b.going = true;
-      if (back > 190) b.going = true;
+      const beat = Math.cos(wrap(this.windHeading - g.heading)) > .7; // a start into the wind takes a zigzag: turn back sooner
+      if (!b.going && -this.clock < back / (beat ? 6.5 : 11) + (away ? 6 : 1)) b.going = true;
+      if (back > (beat ? 105 : 190)) b.going = true;
       const d = b.going ? 8 : -260, s = b.going ? b.lane * .7 : b.lane; // ahead of and beside the middle of the line
       tx = g.x + g.normal[0] * d + g.side[0] * s; tz = g.z + g.normal[1] * d + g.side[1] * s;
     } else {

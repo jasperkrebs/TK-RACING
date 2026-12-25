@@ -1,5 +1,5 @@
 import { joinRoom, cleanCode } from '../src/net/room.js';
-import { L, TEAMS, ROLES, HINTS, RACE_TEXT, ordinal } from '../src/text.js';
+import { L, TEAMS, ROLES, HINTS, ordinal } from '../src/text.js';
 import { tilt, askTilt, wheelAngle, leanAngle, shape } from './tilt.js';
 
 const $ = (id) => document.getElementById(id), all = (s) => document.querySelectorAll(s);
@@ -42,7 +42,8 @@ for (const b of all('.mode')) b.onclick = async () => { if (touch) { await askTi
 setTouch(false);
 
 const recentre = () => { centre.helm = wheelAngle() ?? centre.helm; centre.sail = leanAngle() ?? centre.sail; };
-$('ready').onclick = () => { recentre(); room?.send({ t: 'ready' }); };
+let mustSpin = false; // before a race the same button first turns the wheels on the TV
+$('ready').onclick = () => { if (mustSpin) return room?.send({ t: 'spin' }); recentre(); room?.send({ t: 'ready' }); };
 $('swap').onclick = () => room?.send({ t: 'swap' });
 for (const b of all('[data-hold]')) {
   const k = b.dataset.hold, on = (v) => (e) => { e.preventDefault(); held[k] = v ? +b.dataset.v : 0; b.classList.toggle('on', v); };
@@ -109,9 +110,10 @@ function render() {
   $('team').textContent = t ? `${t.name}${s.mate ? ` · ${L('with', 'mit')} ${s.mate}` : ''}` : '';
   $('title').textContent = s.finish ? `${ordinal(s.finish)}!` : !t ? L('You are in!', 'Du bist dabei!') : s.phase === 'podium' ? `${s.points[seat.boat]} ${L('points', 'Punkte')}` : ROLES[seat.role];
   $('how').textContent = s.finish ? L('Finished! Watch the others.', 'Im Ziel! Schau den anderen zu.') : !t ? L('Waiting for a seat on a boat.', 'Warte auf einen Platz im Boot.') : s.phase === 'podium' ? L('Thanks for sailing!', 'Danke fürs Mitsegeln!')
-    : HOW[seat.role] + (s.phase === 'intro' ? ` ${L('Hold it comfortably, then tap Ready.', 'Halte es bequem und tippe dann auf Bereit.')}` : '');
+    : HOW[seat.role] + (mustSpin ? ` ${L('First, someone spins for wind and waves.', 'Erst dreht jemand für Wind und Wellen.')}` : s.phase === 'intro' ? ` ${L('Hold it comfortably, then tap Ready.', 'Halte es bequem und tippe dann auf Bereit.')}` : '');
   const askReady = !!t && (s.phase === 'intro' || s.phase === 'results');
-  $('ready').hidden = !askReady; $('ready').textContent = s.ready ? L('Waiting for the others…', 'Warte auf die anderen…') : s.phase === 'intro' ? L('Ready', 'Bereit') : L('Next race', 'Nächstes Rennen');
+  mustSpin = s.phase === 'intro' && s.spin < 2; $('ready').disabled = mustSpin && s.spin === 1;
+  $('ready').hidden = !askReady; $('ready').textContent = mustSpin ? (s.spin ? L('Spinning…', 'Dreht …') : L('Spin the wheels!', 'Räder drehen!')) : s.ready ? L('Waiting for the others…', 'Warte auf die anderen…') : s.phase === 'intro' ? L('Ready', 'Bereit') : L('Next race', 'Nächstes Rennen');
   $('swap').hidden = !(t && s.phase === 'intro'); 
 }
 

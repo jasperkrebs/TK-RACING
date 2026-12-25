@@ -1,19 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Race, emptyControls, polar, bestSheet, sailPower, wrap, lever, apparent } from '../src/sim/race.js';
-import { RACES } from '../src/sim/courses.js';
+import { COURSES, makeRace } from '../src/sim/courses.js';
+
+// easy, medium and hard, on three courses
+const RACES = [makeRace(0, 1, 1), makeRace(2, 2, 2), makeRace(3, 3, 3)];
 
 const travel = Math.atan2(.94, .34), DEG = Math.PI / 180;
 const seeded = (s) => () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0) >>> 0) / 2 ** 32;
-const sea = (k) => (x, z, t) => k * 1.5 * Math.sin((x * .34 + z * .94) * .11 - t);
-const make = (i, seed = 1) => new Race(RACES[i], { travel, height: sea(RACES[i].sea), random: seeded(seed) });
+const waves = (k) => (x, z, t) => k * 1.5 * Math.sin((x * .34 + z * .94) * .11 - t);
+const make = (i, seed = 1) => new Race(RACES[i], { travel, height: waves(RACES[i].sea), random: seeded(seed) });
 const run = (race, ctl, until, each) => { while (!until(race) && race.t < 700) { race.step(1 / 60, ctl); each?.(race); } return race; };
 
-for (const [i, cfg] of RACES.entries()) test(`bots finish the ${cfg.id} race`, () => {
-  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    const r = run(make(i, seed), [0, 1, 2].map(emptyControls), (r) => r.over);
+for (const [c, course] of COURSES.entries()) for (const [w, sea] of [[0, 0], [1, 4], [2, 2], [4, 0], [4, 4]]) test(`bots finish the ${course.id} course in wind ${w}, sea ${sea}`, () => {
+  for (const seed of [1, 2, 3]) {
+    const cfg = makeRace(c, w, sea), r = run(new Race(cfg, { travel, height: waves(cfg.sea), random: seeded(seed) }), [0, 1, 2].map(emptyControls), (r) => r.over);
     const times = r.boats.map((b) => Math.round(b.time ?? -1));
-    console.log(cfg.id, seed, times, 'capsizes', r.boats.map((b) => b.capsizes), 'early', r.takeEvents().filter((e) => ['early', 'off'].includes(e.type)).length);
+    console.log(course.id, w, sea, seed, times, 'capsizes', r.boats.map((b) => b.capsizes), 'early/off', r.takeEvents().filter((e) => ['early', 'off'].includes(e.type)).length);
     assert.ok(times.every((t) => t > 60 && t < 330), `finish times ${times}`);
     assert.deepEqual(r.results().map((x) => x.points), [3, 2, 1]);
   }
@@ -64,7 +67,7 @@ test('a sail left alone after a turn loses its push, and the boom changes sides 
 });
 for (const teams of [1, 2, 4, 5, 6]) test(`every race works with ${teams} boat${teams > 1 ? 's' : ''}`, () => {
   RACES.forEach((cfg, i) => {
-    const r = run(new Race(cfg, { travel, height: sea(cfg.sea), random: seeded(7 + i), teams }), Array.from({ length: teams }, emptyControls), (r) => r.over);
+    const r = run(new Race(cfg, { travel, height: waves(cfg.sea), random: seeded(7 + i), teams }), Array.from({ length: teams }, emptyControls), (r) => r.over);
     console.log('teams', teams, cfg.id, r.boats.map((b) => Math.round(b.time ?? -1)).join(' '));
     assert.ok(r.boats.every((b) => b.time > 60 && b.time < 330));
     assert.deepEqual(r.results().map((x) => x.points), Array.from({ length: teams }, (_, k) => teams - k));
@@ -117,10 +120,11 @@ test('the boat rises bit by bit, and half the sail power still gives good speed'
   const full = b.v; for (let k = 0; k < 1500; k++) { b.h = race.windHeading - 100 * DEG; c.sail = 'human'; c.sheet = bestSheet(b.awa) + .28; c.weight = -b.side * .3; race.step(1 / 60, [c]); }
   assert.ok(b.drive < .75 && b.v > full * .6, `${b.drive} ${b.v} ${full}`);
 });
-test('every race starts across the wind and the course bends in many directions', () => {
-  for (const cfg of RACES) {
-    const r = new Race(cfg, { travel }), legs = r.gates.slice(1).map((g, i) => Math.abs(wrap(r.upHeading - Math.atan2(-(g.x - r.gates[i].x), -(g.z - r.gates[i].z)))) / DEG);
-    assert.ok(legs[0] > 80 && legs[0] < 110); for (const [a, b] of [[0, 45], [60, 115], [115, 181]]) assert.ok(legs.some((l) => l >= a && l < b), `${cfg.id} ${legs.map(Math.round)}`);
+test('the courses are what they say, and every gate lies well inside', () => {
+  const kinds = { updown: [[0, 10], [170, 181]], triangle: [[0, 10], [115, 150], [115, 150]], winding: [[0, 45], [60, 115], [115, 181]], slalom: [[0, 45], [60, 115], [115, 181]] };
+  for (const cfg of COURSES) {
+    const r = new Race({ ...cfg, gusts: 0 }, { travel }), legs = r.gates.slice(1).map((g, i) => Math.abs(wrap(r.upHeading - Math.atan2(-(g.x - r.gates[i].x), -(g.z - r.gates[i].z)))) / DEG);
+    assert.ok(cfg.start ? legs[0] > 80 && legs[0] < 110 : legs[0] < 10); for (const [a, b] of kinds[cfg.id]) assert.ok(legs.some((l) => l >= a && l < b), `${cfg.id} ${legs.map(Math.round)}`);
     assert.ok(r.gates.every((g) => { const [u, c] = r.course(g.x, g.z), [u0, u1, c0, c1] = cfg.bounds; return u > u0 + 40 && u < u1 - 40 && c > c0 + 40 && c < c1 - 40; }));
   }
 });
@@ -153,4 +157,17 @@ test('an empty sail that is pulled in catches: a "fill" event and a quick shove 
 test('remember() keeps the last step, so the picture can glide between two steps', () => {
   const r = new Race(RACES[0], { travel, teams: 2 }), x = r.boats[0].x; r.step(1 / 60, [emptyControls(), emptyControls()]);
   assert.equal(r.boats[0].was.x, x); assert.notEqual(r.boats[0].x, x);
+});
+
+test('the two wheels set the weather: more wind field by field, higher waves, a matching sky', () => {
+  const all = [0, 1, 2, 3, 4].map((i) => makeRace(0, i, i));
+  for (let i = 1; i < 5; i++) assert.ok(all[i].wind > all[i - 1].wind && all[i].sea > all[i - 1].sea);
+  assert.equal(makeRace(1, 0, 4).sea, all[4].sea); assert.equal(makeRace(1, 0, 4).wind, all[0].wind); assert.equal(makeRace(1, 0, 4).look, 'storm');
+});
+test('boats get back to a start into the wind in time and without leaving the course', () => {
+  for (const c of [0, 1]) for (const w of [0, 2, 4]) for (const seed of [1, 2, 3]) {
+    const r = new Race(makeRace(c, w, 1), { travel, random: seeded(seed) }), ctl = [0, 1, 2].map(emptyControls), seen = [];
+    run(r, ctl, (r) => r.boats.every((b) => b.gate > 0) || r.clock > 30, (r) => seen.push(...r.takeEvents().map((e) => e.type)));
+    assert.ok(!seen.includes('off') && !seen.includes('early'), `course ${c} wind ${w}: ${seen}`); assert.ok(r.clock < 9, `course ${c} wind ${w}: last start at ${r.clock}`);
+  }
 });

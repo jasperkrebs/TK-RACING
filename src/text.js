@@ -14,11 +14,15 @@ export const TEAMS = [
   { name: L('Star', 'Stern'), color: '#3b3f4c', on: '#fff' },
 ];
 export const ROLES = { helm: L('Helm', 'Steuer'), sail: L('Sail', 'Segel') };
-export const RACE_TEXT = {
-  morning: [L('Morning breeze', 'Morgenbrise'), L('Light wind, flat sea. A sprint to the first gate, then once around the bay and a bit more. A good day to learn flying.', 'Leichter Wind, ruhige See. Ein Sprint zum ersten Tor, dann einmal um die Bucht und noch etwas weiter. Ideal, um Fliegen zu üben.')],
-  afternoon: [L('Fresh afternoon', 'Frischer Nachmittag'), L('A winding course with two climbs into the wind. Dark patches with white streaks are gusts: sail through them for a boost.', 'Ein kurviger Kurs mit zwei Stücken gegen den Wind. Dunkle Flecken mit weißen Streifen sind Böen: Fahrt hindurch für mehr Tempo.')],
-  storm: [L('The great wave', 'Die große Welle'), L('Strong wind and big waves: climb to the great wave, then swing down through the gates. Watch your balance!', 'Starker Wind und hohe Wellen: hinauf zur großen Welle, dann im Slalom hinunter. Achtet aufs Gleichgewicht!')],
+export const COURSE_TEXT = {
+  updown: [L('Up and down', 'Up and Down'), L('Straight into the wind and back again. 2 laps.', 'Gegen den Wind hinauf und wieder zurück. 2 Runden.')],
+  triangle: [L('Triangle', 'Dreieck'), L('Three corners, three kinds of wind. 2 laps.', 'Drei Ecken, dreimal anderer Wind. 2 Runden.')],
+  winding: [L('Winding', 'Kurvenkurs'), L('10 gates in every direction.', '10 Tore in alle Richtungen.')],
+  slalom: [L('Slalom', 'Slalom'), L('11 gates, the hardest one.', '11 Tore, der schwerste Kurs.')],
 };
+// the five fields of the two wheels
+export const WIND_TEXT = [L('Light', 'Leicht'), L('Breeze', 'Brise'), L('Fresh', 'Frisch'), L('Strong', 'Stark'), L('Extreme', 'Extrem')];
+export const SEA_TEXT = [L('Flat', 'Glatt'), L('Ripples', 'Ruhig'), L('Choppy', 'Bewegt'), L('Rough', 'Rau'), L('Monster', 'Monster')];
 export const HINTS = {
   leanL: L('Tipping! Lean LEFT or open the sail', 'Ihr kippt! Nach LINKS lehnen oder Segel öffnen'),
   leanR: L('Tipping! Lean RIGHT or open the sail', 'Ihr kippt! Nach RECHTS lehnen oder Segel öffnen'),

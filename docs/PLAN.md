@@ -19,7 +19,7 @@ Worth noting down: does everyone connect, does steering feel right, is anyone lo
 3. Names appear on the TV. Whoever is at the computer drags them onto boats and roles, or presses "Shuffle".
    The number of boats follows the number of people (two per boat, at least two boats); + and − change it.
 4. A short practice sail, where each phone shows only its own job.
-5. Three races, each with a different course, wind and sea. Most points wins.
+5. Three races. Pick a course for each one; two wheels of fortune decide wind and sea. Most points wins.
 
 Adding the page to the home screen is optional. Scanning the QR code is enough to play.
 
@@ -80,13 +80,21 @@ Believable to sailors, playable for everyone else.
 - **Contact:** boats bump and both lose speed. Real right-of-way rules can come later as an option.
 - **Finish:** the winner gets as many points as there are boats, the next one less, and so on (3, 2, 1 with three boats). On a tie, the better place in the last race wins. The race ends 60 seconds after the second-to-last boat finishes, or 2 minutes after the first.
 
-| Race | Course | Wind | Sea |
-|---|---|---|---|
-| 1. Morning breeze | reaching start, one and a half laps of the bay | light, steady | nearly flat |
-| 2. Fresh afternoon | reaching start, S-curves and two climbs upwind | medium, clear gusts | choppy |
-| 3. The great wave | climb to the giant breaker, then a slalom down | strong, shifting | big swell |
+Before every race you pick one of four courses, then anyone (on the computer or a phone) spins two wheels:
 
-Each race should take 3 to 4 minutes.
+| Course | What it is |
+|---|---|
+| Up and down | start into the wind, top gate, bottom gate, 2 laps |
+| Triangle | start into the wind, top, side and bottom gate, 2 laps |
+| Winding | reaching start, 10 gates in all directions |
+| Slalom | reaching start, 11 gates, the hardest |
+
+| Wheel | Fields |
+|---|---|
+| Wind | light, breeze, fresh, strong, extreme (6.6 to 12.6 m/s) |
+| Waves | flat, ripples, choppy, rough, monster |
+
+A race takes about 2 to 3 minutes.
 
 ## How it is built
 
