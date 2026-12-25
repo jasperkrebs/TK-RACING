@@ -62,3 +62,11 @@ test('a sail left alone after a turn loses its push, and the boom changes sides 
   c[0].sheet = bestSheet(150 * DEG); go(150, 8); assert.ok(b.drive > .95);
   go(-45, .2); assert.ok(b.swing < 1); c[0].sheet = bestSheet(45 * DEG); go(-45, 5); assert.equal(b.swing, -1); assert.ok(b.drive > .95);
 });
+for (const teams of [1, 2, 4, 5, 6]) test(`every race works with ${teams} boat${teams > 1 ? 's' : ''}`, () => {
+  RACES.forEach((cfg, i) => {
+    const r = run(new Race(cfg, { travel, height: sea(cfg.sea), random: seeded(7 + i), teams }), Array.from({ length: teams }, emptyControls), (r) => r.over);
+    console.log('teams', teams, cfg.id, r.boats.map((b) => Math.round(b.time ?? -1)).join(' '));
+    assert.ok(r.boats.every((b) => b.time > 60 && b.time < 330));
+    assert.deepEqual(r.results().map((x) => x.points), Array.from({ length: teams }, (_, k) => teams - k));
+  });
+});

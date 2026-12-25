@@ -47,7 +47,7 @@ export const emptyControls = () => ({
 
 export class Race {
   // travel: direction the wind blows to, as an angle in x/z. height(x, z, t): sea level.
-  constructor(cfg, { travel, height = () => 0, random = Math.random }) {
+  constructor(cfg, { travel, height = () => 0, random = Math.random, teams = 3 }) {
     Object.assign(this, { cfg, height, random, t: 0, clock: -cfg.countdown, over: false, events: [] });
     this.to = [Math.cos(travel), Math.sin(travel)];
     this.up = [-this.to[0], -this.to[1]];
@@ -63,11 +63,11 @@ export class Race {
       });
     this.gusts = Array.from({ length: cfg.gusts }, () => this.newGust(true));
     this.finished = 0; this.endAt = Infinity;
-    this.boats = [0, 1, 2].map((i) => {
-      const c = (i - 1) * 32, [x, z] = this.world(-46 - i * 16, c), h = this.upHeading - 90 * DEG;
+    this.boats = Array.from({ length: teams }, (_, i) => {
+      const mid = i - (teams - 1) / 2, c = mid * Math.min(32, 110 / teams), [x, z] = this.world(-46 - (i % 3) * 16, c), h = this.upHeading - 90 * DEG;
       return { i, x, z, h, v: 3, heel: 0, heelV: 0, side: 1, sheet: .4, weight: 0, steer: 0, gate: 0, place: i + 1, finish: 0, time: null,
         early: 0, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0, boom: .5, swing: 1, drive: 0,
-        lane: c, loiter: 1, tack: 1, wobble: random() * 9, topSpeed: 0, capsizes: 0, rel: PI / 2, waveRoll: 0, route: h, zigzag: false };
+        lane: c, aim: mid * Math.min(3, 12 / teams), loiter: 1, tack: 1, wobble: random() * 9, topSpeed: 0, capsizes: 0, rel: PI / 2, waveRoll: 0, route: h, zigzag: false };
     });
     this.rank();
   }
@@ -111,9 +111,10 @@ export class Race {
     this.bump(dt);
     this.rank();
     const n = this.boats.filter((b) => b.finish).length;
-    if (n >= 2 && this.endAt === Infinity) this.endAt = this.clock + 60;
-    if (n === 1) this.endAt1 ??= this.clock + 120;
-    if (!this.over && (n === 3 || this.clock > this.endAt || this.clock > (this.endAt1 ?? Infinity) || this.clock > 480)) {
+    const all = this.boats.length;
+    if (n >= 2 && n >= all - 1 && this.endAt === Infinity) this.endAt = this.clock + 60;
+    if (n >= 1) this.endAt1 ??= this.clock + 120;
+    if (!this.over && (n === all || this.clock > this.endAt || this.clock > (this.endAt1 ?? Infinity) || this.clock > 480)) {
       this.over = true; this.events.push({ type: 'over' });
     }
   }
@@ -215,7 +216,8 @@ export class Race {
   }
 
   bump(dt) {
-    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
+    const n = this.boats.length;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const a = this.boats[i], b = this.boats[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01;
       if (d > TOUCH) continue;
       const k = (TOUCH - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
@@ -243,11 +245,11 @@ export class Race {
       // reach back and forth below the line, then go for it
       if (-this.clock > 1.5 + Math.max(0, -u) / 5.4) {
         if (Math.abs(this.course(b.x, b.z)[1] - (b.lane + b.loiter * 34)) < 9) b.loiter *= -1;
-        [tx, tz] = this.world(-52 - b.i * 7, b.lane + b.loiter * 34);
+        [tx, tz] = this.world(-50 - (b.i % 4) * 9, b.lane + b.loiter * 34);
       } else [tx, tz] = this.world(8, b.lane * .8 + 20);
     } else {
       const across = (b.x - g.x) * g.side[0] + (b.z - g.z) * g.side[1], along = (b.x - g.x) * g.normal[0] + (b.z - g.z) * g.normal[1];
-      const lateral = clamp(across, -g.half * .4 + b.i * 3, g.half * .4 - 6 + b.i * 3);
+      const lateral = clamp(across, b.aim - 5.4, b.aim + 5.4);
       // aim just through it; when beside it, first back up to the near side
       const ahead = Math.abs(across) > g.half - 3 && Math.abs(along) < 14 ? (g.start ? -16 : along < 0 ? -16 : 16) : g.start ? 5 : along < 0 ? 5 : -5;
       tx = g.x + g.side[0] * lateral + g.normal[0] * ahead; tz = g.z + g.side[1] * lateral + g.normal[1] * ahead;
@@ -279,6 +281,6 @@ export class Race {
     const score = (b) => { if (b.finish) return 1e9 - b.finish; const g = this.gates[b.gate]; return b.gate * 1e5 - (g ? Math.hypot(b.x - g.x, b.z - g.z) : 0); };
     [...this.boats].sort((a, b) => score(b) - score(a)).forEach((b, i) => { b.place = i + 1; });
   }
-  results() { return [...this.boats].sort((a, b) => a.place - b.place).map((b) => ({ boat: b.i, place: b.place, time: b.time, points: [3, 2, 1][b.place - 1] })); }
+  results() { return [...this.boats].sort((a, b) => a.place - b.place).map((b) => ({ boat: b.i, place: b.place, time: b.time, points: this.boats.length + 1 - b.place })); }
   takeEvents() { return this.events.splice(0); }
 }

@@ -23,9 +23,9 @@ function ringGrid(rings, spokes, r0, r1) {
 
 export function makeOcean(style, shared, waves, opts = {}) {
   const gusts = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)); // x, z, radius, strength; the race fills these
-  const boats = [0, 1, 2].map(() => new THREE.Vector4()); // x, z, heading, speed 0..1
+  const boats = Array.from({ length: opts.boats ?? 3 }, () => new THREE.Vector4()); // x, z, heading, speed 0..1
   const mat = new THREE.ShaderMaterial({
-    defines: { MODE: style.mode, ...(opts.gusts && { GUSTS: 1 }) },
+    defines: { MODE: style.mode, BOATS: boats.length, ...(opts.gusts && { GUSTS: 1 }) },
     uniforms: { ...shared, uWaves: waves.uniform, uTotal: waves.total, uBoats: { value: boats }, uWakeLen: { value: opts.wake ?? 75 }, uGusts: { value: gusts },
       uC: { value: style.sea4.map(rgb) }, uSky: { value: rgb(style.sky[1]) }, uCenter: { value: new THREE.Vector2() },
       uTravel: { value: new THREE.Vector2(Math.cos(TRAVEL), Math.sin(TRAVEL)) } },
@@ -33,10 +33,10 @@ export function makeOcean(style, shared, waves, opts = {}) {
       void main(){ vP=position.xz+uCenter; float far=1.-smoothstep(350.,1100.,length(position.xz));
       vW=vec3(vP.x,0.,vP.y)+waveOffset(vP)*far; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     fragmentShader: `${COMMON} ${WAVES_GLSL}
-      uniform vec3 uC[4],uSky; uniform vec4 uBoats[3],uGusts[8]; uniform float uWakeLen; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
+      uniform vec3 uC[4],uSky; uniform vec4 uBoats[BOATS],uGusts[8]; uniform float uWakeLen; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
 
       float wake(vec2 p){ float f=0.;
-        for(int i=0;i<3;i++){ vec4 b=uBoats[i]; vec2 d=p-b.xy; float c=cos(b.z),s=sin(b.z);
+        for(int i=0;i<BOATS;i++){ vec4 b=uBoats[i]; vec2 d=p-b.xy; float c=cos(b.z),s=sin(b.z);
           vec2 l=vec2(c*d.x-s*d.y, s*d.x+c*d.y); float back=l.y+4.5; if(back<0.||back>uWakeLen) continue;
           float hull=abs(abs(l.x)-2.1), fade=(1.-back/uWakeLen)*b.w;
           f=max(f,(1.-smoothstep(.0,.55+back*.045,hull))*fade*1.25);

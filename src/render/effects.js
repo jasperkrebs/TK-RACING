@@ -23,7 +23,7 @@ export function makeSpray(style, shared, count = 420) {
 }
 
 // Wind you can see: strokes that run downwind and curl over.
-export function makeWind(style, shared, travel) {
+export function makeWind(style, shared, travel, count = 14) {
   const N = 60, pos = [], uv = [], idx = [];
   for (let i = 0; i <= N; i++) {
     const t = i / N, a = Math.max(0, t - .68) / .32 * Math.PI * 1.9, r = 1.7 * (1 - Math.max(0, t - .68));
@@ -34,7 +34,7 @@ export function makeWind(style, shared, travel) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
   const group = new THREE.Group(), list = [];
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < count; i++) {
     const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false,
       uniforms: { ...shared, uColor: { value: rgb(style.wind) }, uP: { value: 0 } },
       vertexShader: `uniform float uP; varying vec2 vU; void main(){ vU=uv; vec4 v=modelViewMatrix*vec4(position,1.);
@@ -44,7 +44,7 @@ export function makeWind(style, shared, travel) {
     list.push({ m, mat, p: Math.random() * 1.6, i });
   }
   return { group, step(dt, boats, rate = 1, angle = travel) { for (const w of list) { w.p += dt * .55 * rate; w.m.rotation.y = -angle;
-    if (w.p > 1.6 || !w.placed) { if (w.placed) w.p = 0; w.placed = true; const b = boats[w.i % 3];
+    if (w.p > 1.6 || !w.placed) { if (w.placed) w.p = 0; w.placed = true; const b = boats[w.i % boats.length];
       w.m.position.set(b.x + (Math.random() - .5) * 20, 4 + Math.random() * 12, b.z - 4 - Math.random() * 26); }
     w.mat.uniforms.uP.value = w.p; } } };
 }

@@ -11,22 +11,22 @@ import { makeSpray, makeTrails, makeWind } from './effects.js';
 THREE.ColorManagement.enabled = false;
 const MAX_PIXELS = 1920 * 1080 * 2;
 
-// Draws a race on one canvas as three tall views.
+// Draws a race on one canvas as one tall view per boat.
 export function makeView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = false;
-  const cams = [0, 1, 2].map(() => new THREE.PerspectiveCamera(60, 1, .5, 4000)), waves = makeWaves(), look = new THREE.Vector3();
+  const cams = Array.from({ length: 6 }, () => new THREE.PerspectiveCamera(60, 1, .5, 4000)), waves = makeWaves(), look = new THREE.Vector3();
   let world = null, scale = 1, slow = 0;
 
   const dispose = () => world?.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
 
   return { waves, travel: TRAVEL, renderer,
-    load(race) {
+    load(race, colors) {
       dispose();
       const style = MOODS[race.cfg.look], shared = sharedUniforms(style), scene = new THREE.Scene();
       waves.set(race.cfg.sea);
-      const ocean = makeOcean(style, shared, waves, { wake: 13, gusts: true }), spray = makeSpray(style, shared, 900), wind = makeWind(style, shared, TRAVEL);
-      const boats = style.teams.map(([, color], i) => makeBoat(style, shared, color, i)), trails = makeTrails(style, shared, waves, WAVES_GLSL);
+      const ocean = makeOcean(style, shared, waves, { wake: 13, gusts: true, boats: colors.length }), spray = makeSpray(style, shared, 300 * colors.length), wind = makeWind(style, shared, TRAVEL, 5 * colors.length);
+      const boats = colors.map((color, i) => makeBoat(style, shared, color, i)), trails = makeTrails(style, shared, waves, WAVES_GLSL, colors.length);
       const course = makeCourse(style, shared, race, waves.height);
       scene.add(makeSky(style, shared, true), ocean.mesh, trails.mesh, spray.mesh, wind.group, course.group, ...boats.map((b) => b.root));
       let great = null;
@@ -72,9 +72,9 @@ export function makeView(canvas) {
       if (size.x !== w || size.y !== h || Math.abs(renderer.getPixelRatio() - ratio) > .001) { renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); }
       renderer.setScissorTest(true);
       world.race.boats.forEach((b, i) => {
-        const s = world.look[i], x = Math.round(w * i / 3), vw = Math.round(w * (i + 1) / 3) - x, cam = cams[i], sn = Math.sin(s.h), cs = Math.cos(s.h);
+        const s = world.look[i], n = world.race.boats.length, x = Math.round(w * i / n), vw = Math.round(w * (i + 1) / n) - x, cam = cams[i], sn = Math.sin(s.h), cs = Math.cos(s.h);
         renderer.setViewport(x, 0, vw, h); renderer.setScissor(x, 0, vw, h);
-        cam.aspect = vw / h; cam.fov = THREE.MathUtils.clamp(58 * Math.pow(.6 / cam.aspect, .35), 46, 78); cam.updateProjectionMatrix();
+        cam.aspect = vw / h; cam.fov = THREE.MathUtils.clamp(58 * Math.pow(.6 / cam.aspect, .35), 56, 78); cam.updateProjectionMatrix();
         const back = wide ? 58 : 23;
         cam.position.set(b.x + sn * back, 0, b.z + cs * back);
         cam.position.y = Math.max(s.y * .6 + 8, waves.height(cam.position.x, cam.position.z, world.race.t) + 3);

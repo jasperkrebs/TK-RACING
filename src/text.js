@@ -9,6 +9,9 @@ export const TEAMS = [
   { name: L('Sun', 'Sonne'), color: '#cf3f2a', on: '#fff' },
   { name: L('Moon', 'Mond'), color: '#e0a030', on: '#14243d' },
   { name: L('Mountain', 'Berg'), color: '#3d7a5c', on: '#fff' },
+  { name: L('Thunder', 'Donner'), color: '#70508f', on: '#fff' },
+  { name: L('Blossom', 'Blüte'), color: '#e39aa2', on: '#14243d' },
+  { name: L('Star', 'Stern'), color: '#3b3f4c', on: '#fff' },
 ];
 export const ROLES = { helm: L('Helm', 'Steuer'), sail: L('Sail', 'Segel') };
 export const RACE_TEXT = {
@@ -29,4 +32,4 @@ export const HINTS = {
   ok: L('Perfect angle!', 'Perfekter Winkel!'),
 };
 export const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-export const ordinal = (n) => (de ? `${n}.` : ['1st', '2nd', '3rd'][n - 1]);
+export const ordinal = (n) => (de ? `${n}.` : ['1st', '2nd', '3rd'][n - 1] ?? `${n}th`);

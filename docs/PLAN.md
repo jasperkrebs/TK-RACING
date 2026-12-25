@@ -1,6 +1,6 @@
 # TK Racing: the plan
 
-Six people, three catamarans, one TV. The computer runs the race and the lobby. Phones are only controls.
+Any number of people up to twelve, one to six catamarans, one TV. The computer runs the race and the lobby. Phones are only controls.
 
 **Status:** first playable version, in the Woodblock style: lobby, phone controls, three races, points, bots and basic sounds. Tested with six simulated phones; the test on real phones and the family Wi-Fi is next.
 
@@ -17,6 +17,7 @@ Worth noting down: does everyone connect, does steering feel right, is anyone lo
 1. The computer opens the page and shows a room code and a QR code on the TV.
 2. Everyone scans it or types the code, enters a name and taps "Ready". On iPhones that tap also asks for permission to use tilt.
 3. Names appear on the TV. Whoever is at the computer drags them onto boats and roles, or presses "Shuffle".
+   The number of boats follows the number of people (two per boat, at least two boats); + and − change it.
 4. A short practice sail, where each phone shows only its own job.
 5. Three races, each with a different course, wind and sea. Most points wins.
 
@@ -24,7 +25,7 @@ Adding the page to the home screen is optional. Scanning the QR code is enough t
 
 ## On the TV
 
-Three tall screens side by side, each seen from behind its boat. Every screen shows:
+One tall screen per boat, side by side, each seen from behind. Every screen shows:
 
 - place, wind dial, speed and sail gauge
 - an arrow to the next mark, and a small course map
@@ -65,7 +66,7 @@ Believable to sailors, playable for everyone else.
 - **Course limits:** as in televised catamaran racing. Leaving the area slows you until you return.
 - **Marks:** pass through each gate in order. The arrow always points to the next one.
 - **Contact:** boats bump and both lose speed. Real right-of-way rules can come later as an option.
-- **Finish:** 3, 2 and 1 points. On a tie, the better place in the last race wins. The race ends 60 seconds after the second boat finishes, or 2 minutes after the first.
+- **Finish:** the winner gets as many points as there are boats, the next one less, and so on (3, 2, 1 with three boats). On a tie, the better place in the last race wins. The race ends 60 seconds after the second-to-last boat finishes, or 2 minutes after the first.
 
 | Race | Course | Wind | Sea |
 |---|---|---|---|
@@ -80,7 +81,7 @@ Each race should take 3 to 4 minutes.
 ```
  phone x6                    computer + TV
  tilt, slider  --inputs-->   lobby, wind, physics, race rules
- role screen   <--status--   draws all three boats
+ role screen   <--status--   draws every boat   
 ```
 
 - **The computer decides everything.** Phones send only their inputs, about 30 times a second. There is a single race state, so screens cannot drift apart.
@@ -106,7 +107,7 @@ The sea uses one wave formula for both picture and physics, so boats float on ex
 | Risk | What we do |
 |---|---|
 | Wi-Fi blocks direct connections (guest networks) | test on the real Wi-Fi in step 1; fall back to a small relay server |
-| The computer is too slow for three views | the picture lowers its own resolution when frames take too long |
+| The computer is too slow for all the views | the picture lowers its own resolution when frames take too long |
 | Tilt feels different between phones | "Hold it comfortably, tap to centre" before each race |
 | iPhone screen flips while steering | helm screen works in either orientation |
 | Two controls overwhelm someone | helm has one control only; Relaxed help level |
