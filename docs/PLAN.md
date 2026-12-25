@@ -57,12 +57,16 @@ Believable to sailors, playable for everyone else.
 - **Goal:** people who know real sailing should do better than people who only know racing games.
 - **Apparent wind:** the arrow on the dial shows the wind the moving boat feels. It swings forward as the boat speeds up, so the sail has to come in, and out again when the boat slows down. (Softened: a quarter of the real effect, so that all sail angles stay in play.)
 - **Heel:** wind tips the boat, crew weight holds it. An upright boat is fastest (up to about 30% more than a leaning one), because the whole sail stands in the wind. Past about 32° the boat falls by itself. A heeled sail spills wind. *Relaxed* softens the wind's push and the crew helps a little.
-- **Crew weight:** the phone's tilt has a long range (52°). First the crew crosses the deck to the rail, then it hangs outside on the trapeze; the lever grows with distance. Crossing takes a moment, so start before the turn.
+- **Steering:** the phone has two settings for the helm, *direct* (10° of turn gives 18% rudder, the default) and *calm*. The camera looks into the turn.
+- **Clean turn:** a turn of more than 55° that keeps its height on the foils, or a brisk tack that never comes off them, gives a short push.
+- **Crew weight:** the phone's tilt has a long range (52°). First the crew crosses the deck to the rail, then it hangs outside on the trapeze; the lever grows with distance. The boat answers a shift at once when it helps it upright, and more slowly when it does not, so a mistake can be saved.
 - **Feel:** an empty sail that fills again catches with a jolt and a shove; the boat slides a little in turns; the hull bounces on the waves and slams with spray, a foam ring and sound; the picture glides between the 60 physics steps, so fast screens stay smooth.
 - **Wind shadow:** up to 40 m downwind of another boat you get up to a third less wind; the screen says so.
 - **Weather helm:** a heeled boat pulls towards the wind (strong in *Sailor*).
 - **Foils:** the boat rises bit by bit from about 13 knots, up to 50% faster at full height, and sinks slowly. Sharp turns cost height, wide ones hardly any. Passing a gate in the air gives a short boost.
 - **In irons:** a boat that stops with its bow in the wind is pushed backwards after a good second, up to about 6 knots. A brisk tack is through before that. Steering away gets it going again.
+- **Flying:** in the air the boat floats like on a soft spring: it swings above its height, bobs, banks into turns, and the water falls silent. High and fast is also the edge: leaning over far or a hard rudder makes the foils hiss, and after about a second they let go. The boat crashes down, loses speed and is knocked sideways.
+- **Gust blow:** a gust hits the boat with a knock, harder the stronger the wind. In a storm that capsizes good crews too; in light wind it is hardly felt.
 - **Angles:** straight downwind is slow; gybing at about 140° gets there faster. Upwind about 45–50°.
 - **Gusts:** dark patches with white streaks, also on the map, with 1.4 times the wind. They drift downwind; sail through them for speed, and expect the push.
 - **Front sail:** the sail master sets it (2 s) with the wind from behind for a big push. Rolling it in takes 5 s, and towards the wind it only brakes.
@@ -118,8 +122,9 @@ A new place needs an entry in `src/render/themes.js` (colours), `src/render/scen
  role screen   <--status--   draws every boat   
 ```
 
-- **The computer decides everything.** Phones send only their inputs, about 30 times a second. There is a single race state, so screens cannot drift apart.
+- **The computer decides everything.** Phones send only their inputs, about 60 times a second. There is a single race state, so screens cannot drift apart.
 - **Connection:** WebRTC between phone and computer. The room code is matched through PeerJS's free public server, which needs internet for joining. Game data then normally stays on the Wi-Fi.
+- **Feedback on the phone:** during a race the computer sends each phone its boat 30 times a second. Phones that cannot vibrate (iPhones) flash green or red and make a short sound.
 - **Dropouts:** a phone that locks or reloads rejoins its own seat. Until then the computer takes over that seat.
 - **Hosting:** GitHub Pages, plain JavaScript modules, no build step. Three.js is stored in the repo.
 - **Bots and keyboard:** any seat can be played by a bot or from the keyboard, so one person can test, and five can play.

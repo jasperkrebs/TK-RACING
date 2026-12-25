@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Race, emptyControls, polar, bestSheet, sailPower, wrap, lever, apparent } from '../src/sim/race.js';
 import { THEMES, themeStyle, themeDraw } from '../src/render/themes.js';
+import { shape, STEERING } from '../play/tilt.js';
 import { COURSES, SPREAD, makeRace } from '../src/sim/courses.js';
 
 // easy, medium and hard, on three courses
@@ -89,7 +90,7 @@ function hold(raceIndex, angle, set = {}, secs = 25) {
 const balance = (b) => Math.max(-1, Math.min(1, b.weight * .9 - b.side * (b.side * b.heel - .1) * 5));
 
 test('a fast boat rises onto its foils; a wide turn keeps it there, a sharp one drops it', () => {
-  const turn = (steer) => { const { b, race, c } = hold(1, 120, { sail: 'bot' }); assert.ok(b.foiling, 'foils on a reach'); const v = b.v; c.steer = steer; for (let k = 0; k < 170; k++) race.step(1 / 60, [c]); return { foil: b.foil, kept: b.v / v }; };
+  const turn = (steer, from = 125, dir = 1) => { const { b, race, c } = hold(1, 120, { sail: 'bot' }); assert.ok(b.foiling, 'foils on a reach'); const v = b.v; c.steer = steer; for (let k = 0; k < 170; k++) race.step(1 / 60, [c]); return { foil: b.foil, kept: b.v / v }; };
   const wide = turn(.4), sharp = turn(1);
   assert.ok(wide.foil > .8 && sharp.foil < wide.foil - .25 && sharp.foil > .1, // a sharp turn costs height, not the whole flight
     `${wide.foil} ${sharp.foil}`);
@@ -216,4 +217,37 @@ test('a boat that drifts backwards can steer itself free', () => {
     while (b.v < 4 && k++ < 900) { c[0].steer = Math.abs(b.rel) < 65 * DEG ? .8 * Math.sign(b.rel || 1) : 0; r.step(1 / 60, c); }
     assert.ok(k < 720, `${help}: free after ${k / 60} s`);
   }
+});
+
+test('small turns of the phone already steer, a trembling hand does not', () => {
+  const at = (deg, kind) => shape(deg * DEG, 0, ...STEERING[kind]);
+  assert.ok(at(10, 'direct') > .15 && at(10, 'direct') > at(10, 'calm') && at(10, 'calm') > .08);
+  for (const kind of ['direct', 'calm']) { assert.equal(at(1, kind), 0); assert.equal(at(60, kind), 1); assert.equal(at(-60, kind), -1); }
+});
+test('the boat answers at once when the crew moves to level it', () => {
+  const r = new Race({ ...makeRace(0, 2, 0), gusts: 0, shift: 0 }, { travel, teams: 1 }), b = r.boats[0], c = [{ ...emptyControls(), sail: 'human', help: 'sailor' }];
+  const hold = () => { b.h = r.windHeading - 90 * DEG; c[0].sheet = bestSheet(b.awa); r.step(1 / 60, c); };
+  c[0].weight = balance(b); for (let k = 0; k < 900; k++) { c[0].weight = balance(b) * .6; hold(); }
+  const from = Math.abs(b.heel); c[0].weight = Math.sign(c[0].weight) * Math.min(1, Math.abs(c[0].weight) + .35); for (let k = 0; k < 30; k++) hold();
+  assert.ok(from - Math.abs(b.heel) > 5 * DEG, `${(from - Math.abs(b.heel)) / DEG} degrees in half a second`);
+});
+test('a wide turn that stays on the foils is a clean one and gives a push, yanking the wheel does not', () => {
+  const turn = (steer, from = 125, dir = 1) => { const r = new Race({ ...makeRace(0, 3, 0), gusts: 0, shift: 0, bounds: [-1e4, 1e4, -1e4, 1e4] }, { travel, teams: 1 }), b = r.boats[0], c = [{ ...emptyControls(), helm: 'human', help: 'sailor' }]; let clean = 0, turned = 0;
+    for (let k = 0; k < 1200; k++) { b.h = r.windHeading - from * DEG; r.step(1 / 60, c); } r.takeEvents(); const way = Math.sign(b.rel);
+    c[0].steer = way * dir * steer; let last = b.h; for (let k = 0; k < 900 && turned < 110; k++) { r.step(1 / 60, c); turned += Math.abs(Math.atan2(Math.sin(b.h - last), Math.cos(b.h - last))) / DEG; last = b.h; }
+    c[0].steer = 0; for (let k = 0; k < 30; k++) r.step(1 / 60, c); clean = r.takeEvents().filter((e) => e.type === 'clean').length; return { clean, boost: b.boost, rel: b.rel / DEG, foil: b.foil }; };
+  const wide = turn(.5); assert.equal(wide.clean, 1); assert.ok(wide.boost > 0); assert.equal(turn(1).clean, 0);
+  assert.equal(turn(.9, 50, -1).clean, 1, 'a brisk tack'); assert.equal(turn(.35, 50, -1).clean, 0, 'a slow tack');
+});
+test('in the air the boat floats: it swings above its height and settles, and a gust hits with a blow', () => {
+  const { b, race, c } = hold(1, 100, { sail: 'bot' }, 30); assert.ok(b.foil > .8); b.foil = .5; b.fv = 0; let top = 0;
+  for (let k = 0; k < 480; k++) { b.h = race.windHeading - 100 * DEG; race.step(1 / 60, [c]); top = Math.max(top, b.foil); }
+  assert.ok(top > b.foil + .03 && top <= 1.14, `${top} then ${b.foil}`);
+  const r = hold(1, 100, { sail: 'bot' }, 20), lean = r.b.side * r.b.heel; r.race.gusts = [{ x: r.b.x, z: r.b.z, r: 400, k: .4, age: 5, life: 99 }]; r.race.clock = 5; let far = lean;
+  for (let k = 0; k < 90; k++) { r.b.h = r.race.windHeading - 100 * DEG; r.race.step(1 / 60, [r.c]); far = Math.max(far, r.b.side * r.b.heel); }
+  assert.ok(far > lean + 4 * DEG, `${far / DEG} ${lean / DEG}`);
+});
+test('flying high while leaning over makes the foils let go, but not at once, and levelling out in time saves it', () => {
+  const fly = (secs) => { const { b, race, c } = hold(2, 110, { sail: 'bot' }, 30); let at = null; for (let k = 0; k < 360; k++) { b.h = race.windHeading - 110 * DEG; b.foil = b.crash ? b.foil : 1; b.v = 21; if (k < secs * 60 && !b.crash) { b.heel = .6 * b.side; b.heelV = 0; } race.step(1 / 60, [c]); if (at === null && race.takeEvents().some((e) => e.type === 'crash')) at = k / 60; } return at; };
+  const at = fly(6); assert.ok(at > .8 && at < 3, `after ${at} s`); assert.equal(fly(.6), null);
 });

@@ -53,8 +53,8 @@ export function makeView(canvas) {
         const s = views[i], b = s.see, was = real.was; Object.assign(b, real);
         if (was && !real.capsized) for (const k in was) b[k] = k === 'h' ? was.h + turnTo(was.h, real.h) * part : was[k] + (real[k] - was[k]) * part;
         else if (was) for (const k of ['x', 'z', 'heel']) b[k] = was[k] + (real[k] - was[k]) * part;
-        s.lead = (s.lead ?? 0) + (b.steer * .2 - (s.lead ?? 0)) * near(2.5); const f = [-Math.sin(b.h), -Math.cos(b.h)], r = [Math.cos(b.h), -Math.sin(b.h)];
-        const at = (a, c) => waves.height(b.x + f[0] * a + r[0] * c, b.z + f[1] * a + r[1] * c, t), bow = at(5, 0), stern = at(-4.5, 0), y = (bow + stern + at(0, -2.2) + at(0, 2.2)) / 4 * (1 - b.foil * .65);
+        s.lead = (s.lead ?? 0) + (b.steer * .32 - (s.lead ?? 0)) * near(4); const f = [-Math.sin(b.h), -Math.cos(b.h)], r = [Math.cos(b.h), -Math.sin(b.h)];
+        const at = (a, c) => waves.height(b.x + f[0] * a + r[0] * c, b.z + f[1] * a + r[1] * c, t), bow = at(5, 0), stern = at(-4.5, 0), y = (bow + stern + at(0, -2.2) + at(0, 2.2)) / 4 * (1 - Math.min(1, b.foil) * (.92 - .2 * Math.min(1.6, race.cfg.sea)));  // in the air the waves pass underneath
         if (!s.ready) { s.y = s.eye = y; s.v = b.v; s.ready = true; }
         // the boat has weight: it bounces on the water, lifts its bows when it surges and digs them in when it slows down
         if (dt) s.acc += (Math.max(-6, Math.min(9, (b.v - s.v) / dt)) - s.acc) * near(5); s.v = b.v;
@@ -63,12 +63,12 @@ export function makeView(canvas) {
           s.vy += ((y - s.y) * 52 - s.vy * 8.5) * h; s.y += s.vy * h; s.vp += ((lift - s.pitch) * 44 - s.vp * 7.5) * h; s.pitch += s.vp * h;
           s.vf += (((b.capsized ? .3 : b.drive) - s.fill) * 130 - s.vf * 9) * h; s.fill += s.vf * h;   // the cloth snaps full and springs back
         }
-        s.speed = (s.speed ?? b.v) + (b.v - (s.speed ?? b.v)) * near(1.5); s.h += turnTo(s.h, b.h) * near(3.2); s.eye += (s.y - s.eye) * near(3);
+        s.speed = (s.speed ?? b.v) + (b.v - (s.speed ?? b.v)) * near(1.5); s.h += turnTo(s.h, b.h) * near(3.8); s.eye += (s.y - s.eye) * near(3);
         s.back += (Math.max(-2, Math.min(4, s.acc * .8)) - s.back) * near(2.2); s.shake *= Math.exp(-dt * 5); s.pulse *= Math.exp(-dt * 3); s.ring += dt;
         // on its side, the boat floats on one hull
-        const over = Math.min(1, Math.max(0, (Math.abs(b.heel) - .5) / .9)), boat = world.boats[i], base = s.y + .12 + b.foil * 2.05 + Math.sin(t * 1.7 + i) * .1 * b.foil;
+        const over = Math.min(1, Math.max(0, (Math.abs(b.heel) - .5) / .9)), boat = world.boats[i], base = s.y + .12 + b.foil * 2.15 + (Math.sin(t * 1.3 + i) * .09 + Math.sin(t * 2.1 + i * 2) * .05) * b.foil;
         boat.root.position.set(b.x, base + Math.sin(Math.min(Math.abs(b.heel), 1.57)) * 1.7 * (1 - over * .6), b.z); boat.root.rotation.y = b.h;
-        boat.pose({ heel: b.heel + b.waveRoll * .35 * (1 - b.foil * .6) + (b.capsized ? 0 : b.steer * b.foil * .1), pitch: s.pitch, sheet: b.boom, side: b.swing, luff: b.capsized ? 0 : b.luff, weight: b.capsized ? 0 : b.weight, front: b.front, fill: Math.max(.05, Math.min(1.3, s.fill)), foil: b.foil, kiteLuff: b.kite < .02 ? 1 : 0, hike: Math.abs(b.weight) * .9 });
+        boat.pose({ heel: b.heel + b.waveRoll * .35 * (1 - b.foil * .6) + (b.capsized ? 0 : b.steer * b.foil * .24 + Math.sin(t * .9 + i * 2) * .022 * b.foil + Math.sin(t * 31) * .035 * Math.max(0, (b.edge ?? 0) - .25)), pitch: s.pitch + (b.capsized ? 0 : (b.fv ?? 0) * .13 + Math.sin(t * 1.1 + i) * .012 * b.foil), sheet: b.boom, side: b.swing, luff: b.capsized ? 0 : b.luff, weight: b.capsized ? 0 : b.weight, front: b.front, fill: Math.max(.05, Math.min(1.3, s.fill)), foil: b.foil, kiteLuff: b.kite < .02 ? 1 : 0, hike: Math.abs(b.weight) * .9 });
         world.ocean.boats[i].set(b.x, b.z, b.h, b.capsized ? 0 : Math.max(0, Math.min(1, b.v / 6)) * (1 - b.foil * .75));
         // bows that left the water and come back down hit it hard
         const gap = base + Math.sin(s.pitch) * 5 - bow, fall = dt ? Math.max(0, (s.gap ?? gap) - gap) / dt : 0; s.gap = gap; if (b.capsized) s.air = 0; else s.air = Math.max(s.air, gap);
@@ -84,7 +84,7 @@ export function makeView(canvas) {
           const load = Math.max(.1, 1 + Math.sign(c) * b.heel * 1.3);
           for (let n = many(b.v * wet * load * (2.4 + race.cfg.sea * 2.2)); n > 0; n--) { const o = R() < .7 ? Math.sign(c) : -Math.sign(c); drop(4.4 - R() * 3, c + o * .5, o * (1 + R() * 3), b.v * (.35 + R() * .3), 1.4 + R() * (1.8 + race.cfg.sea * 2.2), .08 + R() * R() * .34); }
           // foils: a fine plume rises behind every strut
-          for (let n = many(b.foil * b.v * 2.6 * load); n > 0; n--) drop(R() < .5 ? .4 : -5.2, c, (R() - .5) * 1.6, b.v * (.25 + R() * .25), 1.6 + R() * (1 + b.v * .14), .06 + R() * .13);
+          for (let n = many(b.foil * b.v * (2.2 + 9 * Math.max(0, (b.edge ?? 0) - .2)) * load); n > 0; n--) drop(R() < .5 ? .4 : -5.2, c, (R() - .5) * 1.6, b.v * (.25 + R() * .25), 1.6 + R() * (1 + b.v * .14), .06 + R() * .13);
         }
         // hard turns throw a wall of water to the outside
         const carve = Math.max(0, Math.abs(b.steer) - .25) * b.v; for (let n = many(carve * 13); n > 0; n--) drop(-3 - R() * 3, -Math.sign(b.steer) * 2.1, -Math.sign(b.steer) * (3 + R() * 6), b.v * (.2 + R() * .4), 1.5 + R() * (2 + Math.abs(b.steer) * 4.5), .1 + R() * R() * .4);
@@ -122,7 +122,7 @@ export function makeView(canvas) {
         const back = wide ? 58 : 23 + s.back, jolt = wide ? 0 : s.shake * Math.sin(world.race.t * 38) * .22;
         cam.position.set(b.x + sn * back, 0, b.z + cs * back);
         cam.position.y = Math.max(s.eye * .6 + 8 + b.foil * 1.6, waves.height(cam.position.x, cam.position.z, world.race.t) + 3) + jolt;
-        cam.lookAt(look.set(b.x - Math.sin(s.h - s.lead) * 14, s.eye * .5 + (wide ? 5.5 : 4.6) + jolt * .5, b.z - Math.cos(s.h - s.lead) * 14)); if (!wide) cam.rotateZ(-s.lead * .3); cam.updateMatrixWorld();
+        cam.lookAt(look.set(b.x - Math.sin(s.h - s.lead) * 14, s.eye * .5 + (wide ? 5.5 : 4.6) + jolt * .5, b.z - Math.cos(s.h - s.lead) * 14)); if (!wide) cam.rotateZ(-s.lead * .19); cam.updateMatrixWorld();
         // a rival between the camera and your boat would block the view: leave it out here
         world.look.forEach(({ see: o }, j) => { const dx = o.x - cam.position.x, dz = o.z - cam.position.z, depth = -dx * sn - dz * cs;
           world.bows[j].mesh.visible = world.boats[j].root.visible = wide || j === i || depth < -8 || depth > 19 || Math.abs(dx * cs - dz * sn) > 13; });
