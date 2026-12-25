@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Race, emptyControls, polar, bestSheet, sailPower, wrap, lever, apparent } from '../src/sim/race.js';
-import { COURSES, makeRace } from '../src/sim/courses.js';
+import { THEMES, themeStyle, themeDraw } from '../src/render/themes.js';
+import { COURSES, SPREAD, makeRace } from '../src/sim/courses.js';
 
 // easy, medium and hard, on three courses
 const RACES = [makeRace(0, 1, 1), makeRace(2, 2, 2), makeRace(3, 3, 3)];
@@ -169,5 +170,50 @@ test('boats get back to a start into the wind in time and without leaving the co
     const r = new Race(makeRace(c, w, 1), { travel, random: seeded(seed) }), ctl = [0, 1, 2].map(emptyControls), seen = [];
     run(r, ctl, (r) => r.boats.every((b) => b.gate > 0) || r.clock > 30, (r) => seen.push(...r.takeEvents().map((e) => e.type)));
     assert.ok(!seen.includes('off') && !seen.includes('early'), `course ${c} wind ${w}: ${seen}`); assert.ok(r.clock < 9, `course ${c} wind ${w}: last start at ${r.clock}`);
+  }
+});
+
+test('stopping with the bow in the wind pushes the boat backwards, turning away gets it going again', () => {
+  for (const help of ['relaxed', 'sailor']) {
+    const r = new Race({ ...RACES[0], gusts: 0, shift: 0 }, { travel, teams: 1 }), b = r.boats[0], c = [{ ...emptyControls(), helm: 'human', sail: 'human', help, sheet: .3 }];
+    const hold = (deg, secs) => { for (let k = 0; k < secs * 60; k++) { b.h = r.windHeading - deg * DEG; c[0].sheet = bestSheet(b.awa); c[0].weight = balance(b); r.step(1 / 60, c); } };
+    hold(60, 12); hold(5, 9); assert.ok(b.v < -1.5, `speed ${b.v}`);
+    const u = r.course(b.x, b.z)[0]; hold(5, 3); assert.ok(r.course(b.x, b.z)[0] < u - 4, 'moves away from the wind');
+    hold(70, 5); assert.ok(b.v > 4, `speed after bearing away ${b.v}`);
+  }
+});
+test('a brisk tack still keeps the boat moving forwards', () => {
+  const r = new Race({ ...RACES[0], gusts: 0, shift: 0 }, { travel, teams: 1 }), b = r.boats[0], c = [{ ...emptyControls(), helm: 'human', help: 'sailor' }];
+  for (let k = 0; k < 720; k++) { b.h = r.windHeading - 48 * DEG; r.step(1 / 60, c); }
+  c[0].steer = b.rel > 0 ? -1 : 1; let least = 99, k = 0; const side = Math.sign(b.rel);
+  while ((Math.sign(b.rel) === side || Math.abs(b.rel) < 48 * DEG) && k++ < 600) { r.step(1 / 60, c); least = Math.min(least, b.v); }
+  assert.ok(k < 400 && least > 4, `${k} steps, slowest ${least}`);
+});
+test('the gate distance stretches every course and bots still finish', () => {
+  for (const [i] of COURSES.entries()) for (const spread of [SPREAD.min, SPREAD.max]) {
+    const cfg = makeRace(i, 2, 2, spread), r = run(new Race(cfg, { travel, random: seeded(3) }), [0, 1, 2].map(emptyControls), (r) => r.over), [u0, u1, c0, c1] = cfg.bounds;
+    assert.ok(Math.abs(cfg.gates[1][0] - COURSES[i].gates[1][0] * spread) < 1e-9);
+    assert.ok(cfg.gates.every(([u, c]) => u > u0 + 40 && u < u1 - 40 && c > c0 + 40 && c < c1 - 40), `${cfg.id} ${spread}`);
+    const times = r.boats.map((b) => Math.round(b.time ?? -1)); console.log(cfg.id, 'spread', spread, times); assert.ok(times.every((t) => t > 45 && t < 400), `${times}`);
+  }
+});
+
+test('every place comes up once before one repeats, and never twice in a row', () => {
+  const draw = themeDraw(seeded(5)), got = Array.from({ length: THEMES.length * 20 }, draw);
+  for (let i = 0; i < 20; i++) assert.equal(new Set(got.slice(i * THEMES.length, (i + 1) * THEMES.length)).size, THEMES.length);
+  assert.ok(got.every((t, i) => t !== got[i - 1]));
+});
+test('every place has complete colours in every weather', () => {
+  for (const t of THEMES) for (const look of ['morning', 'afternoon', 'storm']) { const s = themeStyle(t, look); for (const c of [...s.sky, ...s.sea4, s.fog, s.land, s.sun, s.tint]) assert.match(c, /^#[0-9a-f]{6}$/, `${t} ${look}`); }
+});
+
+test('a boat that drifts backwards can steer itself free', () => {
+  for (const help of ['relaxed', 'sailor']) {
+    const r = new Race({ ...RACES[0], gusts: 0, shift: 0 }, { travel, teams: 1 }), b = r.boats[0], c = [{ ...emptyControls(), helm: 'human', help }];
+    for (let k = 0; k < 900; k++) r.step(1 / 60, [emptyControls()]);
+    for (let k = 0; k < 600; k++) { b.h = r.windHeading - 3 * DEG; r.step(1 / 60, c); }
+    assert.ok(b.v < -1, `drifting ${b.v}`); let k = 0;
+    while (b.v < 4 && k++ < 900) { c[0].steer = Math.abs(b.rel) < 65 * DEG ? .8 * Math.sign(b.rel || 1) : 0; r.step(1 / 60, c); }
+    assert.ok(k < 720, `${help}: free after ${k / 60} s`);
   }
 });

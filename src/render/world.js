@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { START_HALF } from '../sim/courses.js';
 import { makeWaves, WAVES_GLSL, TRAVEL } from './waves.js';
-import { MOODS } from './styles.js';
+import { themeStyle } from './themes.js';
 import { sharedUniforms } from './materials.js';
 import { makeOcean, makeGreatWave } from './ocean.js';
 import { makeSky } from './sky.js';
@@ -32,7 +32,7 @@ export function makeView(canvas) {
   return { waves, travel: TRAVEL, renderer, see: (i) => world.look[i].see, tag: (i) => world.look[i].tag, after: (i) => world.look[i].after,
     load(race, colors) {
       dispose();
-      const style = MOODS[race.cfg.look], shared = sharedUniforms(style), scene = new THREE.Scene();
+      const look = themeStyle(race.cfg.theme, race.cfg.look), style = { ...look, fogDist: look.fogDist * Math.max(1, race.cfg.spread ?? 1) }, shared = sharedUniforms(style), scene = new THREE.Scene();
       waves.set(race.cfg.sea);
       const ocean = makeOcean(style, shared, waves, { wake: 13, gusts: true, boats: colors.length }), spray = makeSpray(style, shared, 700 * colors.length), wind = makeWind(style, shared, TRAVEL, 5 * colors.length);
       const boats = colors.map((color, i) => makeBoat(style, shared, color, i)), trails = makeTrails(style, shared, waves, WAVES_GLSL, colors.length);
@@ -69,14 +69,14 @@ export function makeView(canvas) {
         const over = Math.min(1, Math.max(0, (Math.abs(b.heel) - .5) / .9)), boat = world.boats[i], base = s.y + .12 + b.foil * 2.05 + Math.sin(t * 1.7 + i) * .1 * b.foil;
         boat.root.position.set(b.x, base + Math.sin(Math.min(Math.abs(b.heel), 1.57)) * 1.7 * (1 - over * .6), b.z); boat.root.rotation.y = b.h;
         boat.pose({ heel: b.heel + b.waveRoll * .35 * (1 - b.foil * .6) + (b.capsized ? 0 : b.steer * b.foil * .1), pitch: s.pitch, sheet: b.boom, side: b.swing, luff: b.capsized ? 0 : b.luff, weight: b.capsized ? 0 : b.weight, front: b.front, fill: Math.max(.05, Math.min(1.3, s.fill)), foil: b.foil, kiteLuff: b.kite < .02 ? 1 : 0, hike: Math.abs(b.weight) * .9 });
-        world.ocean.boats[i].set(b.x, b.z, b.h, b.capsized ? 0 : Math.min(1, b.v / 6) * (1 - b.foil * .75));
+        world.ocean.boats[i].set(b.x, b.z, b.h, b.capsized ? 0 : Math.max(0, Math.min(1, b.v / 6)) * (1 - b.foil * .75));
         // bows that left the water and come back down hit it hard
         const gap = base + Math.sin(s.pitch) * 5 - bow, fall = dt ? Math.max(0, (s.gap ?? gap) - gap) / dt : 0; s.gap = gap; if (b.capsized) s.air = 0; else s.air = Math.max(s.air, gap);
         if (s.air > .75 && gap < .22) { const hit = Math.min(1, fall / 5.5) * Math.min(1, b.v / 7); s.air = 0; if (hit > .15) this.slam(i, hit); }
         world.ocean.rings[i].set(s.rx ?? 0, s.rz ?? 0, s.ring, s.ring < 1.7 ? s.rk : 0);
 
         const wet = b.capsized ? 0 : Math.max(0, 1 - b.foil * 1.3), sheet = world.bows[i], way = wet * Math.min(1.15, Math.max(0, b.v - 2) / 9) + s.pulse * .8 * (b.capsized ? 0 : 1);
-        sheet.mesh.position.set(b.x, 0, b.z); sheet.mesh.rotation.y = b.h; sheet.run.value += dt * (3 + b.v * 1.1);
+        sheet.mesh.position.set(b.x, 0, b.z); sheet.mesh.rotation.y = b.h; sheet.run.value += dt * (3 + Math.max(0, b.v) * 1.1);
         sheet.power.set(way * Math.max(.1, 1 - b.heel * 1.3), way * Math.max(.1, 1 + b.heel * 1.3));
         if (b.capsized || !dt) return;
         const drop = (a, c, vo, vf, vu, big) => { const x = b.x + f[0] * a + r[0] * c, z = b.z + f[1] * a + r[1] * c; spray.emit(x, waves.height(x, z, t) + .15, z, r[0] * vo + f[0] * vf, vu, r[1] * vo + f[1] * vf, big); }, R = Math.random;

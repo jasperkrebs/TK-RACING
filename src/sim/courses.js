@@ -19,8 +19,16 @@ export const COURSES = [
 export const WINDS = [{ wind: 6.6, shift: 0, gusts: 5 }, { wind: 8, shift: 2, gusts: 6 }, { wind: 9.4, shift: 3, gusts: 8 }, { wind: 10.8, shift: 6, gusts: 9 }, { wind: 12.6, shift: 8, gusts: 10 }];
 export const SEAS = [.08, .25, .6, 1.1, 1.6];
 
-// One race: a course and where the two wheels stopped (0..4).
-export function makeRace(course, wind, sea) {
-  const worst = Math.max(wind, sea);
-  return { ...COURSES[course], ...WINDS[wind], sea: SEAS[sea], gust: .4, countdown: 40, greatWave: sea > 1, look: worst < 2 ? 'morning' : worst < 3 ? 'afternoon' : 'storm' };
+export const SPREAD = { min: .7, max: 1.6, step: .1 }; // how far apart the gates may be set, 1 = as drawn above
+
+// Metres between two gates of a course, on average.
+export function legLength(course, spread = 1) {
+  const g = [[0, 0], ...COURSES[course].gates]; let sum = 0;
+  for (let i = 1; i < g.length; i++) sum += Math.hypot(g[i][0] - g[i - 1][0], g[i][1] - g[i - 1][1]);
+  return sum / (g.length - 1) * spread;
+}
+// One race: a course, where the two wheels stopped (0..4) and how far apart the gates are.
+export function makeRace(course, wind, sea, spread = 1) {
+  const worst = Math.max(wind, sea), c = COURSES[course], wide = (x) => Math.sign(x) * ((Math.abs(x) - 90) * spread + 90), [u0, u1, c0, c1] = c.bounds;
+  return { ...c, gates: c.gates.map(([u, x, dir]) => [u * spread, x * spread, dir]), bounds: [u0, wide(u1), Math.min(c0, wide(c0)), Math.max(c1, wide(c1))], ...WINDS[wind], sea: SEAS[sea], gust: .4, countdown: 40, spread, greatWave: sea > 1, look: worst < 2 ? 'morning' : worst < 3 ? 'afternoon' : 'storm' };
 }

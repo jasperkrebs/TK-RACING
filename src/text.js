@@ -14,6 +14,7 @@ export const TEAMS = [
   { name: L('Star', 'Stern'), color: '#3b3f4c', on: '#fff' },
 ];
 export const ROLES = { helm: L('Helm', 'Steuer'), sail: L('Sail', 'Segel') };
+export const THEME_TEXT = { japan: L('Japan', 'Japan'), hawaii: 'Hawaii', greece: 'Santorini', norway: L('Lofoten, Norway', 'Lofoten, Norwegen'), northsea: L('North Sea', 'Nordsee'), caribbean: L('Caribbean', 'Karibik') };
 export const COURSE_TEXT = {
   updown: [L('Up and down', 'Up and Down'), L('Straight into the wind and back again. 2 laps.', 'Gegen den Wind hinauf und wieder zurück. 2 Runden.')],
   triangle: [L('Triangle', 'Dreieck'), L('Three corners, three kinds of wind. 2 laps.', 'Drei Ecken, dreimal anderer Wind. 2 Runden.')],
@@ -26,7 +27,7 @@ export const SEA_TEXT = [L('Flat', 'Glatt'), L('Ripples', 'Ruhig'), L('Choppy', 
 export const HINTS = {
   leanL: L('Tipping! Lean LEFT or open the sail', 'Ihr kippt! Nach LINKS lehnen oder Segel öffnen'),
   leanR: L('Tipping! Lean RIGHT or open the sail', 'Ihr kippt! Nach RECHTS lehnen oder Segel öffnen'),
-  irons: L('Facing the wind: turn away from it', 'Bug im Wind: vom Wind wegdrehen'),
+  irons: L('Facing the wind, you drift back! Turn away from it', 'Bug im Wind, ihr treibt zurück! Vom Wind wegdrehen'),
   off: L('Outside the course: turn back', 'Außerhalb der Strecke: umdrehen'),
   early: L('Started too early! Slow for a moment', 'Frühstart! Kurz langsamer'),
   shake: L('Capsized! Shake your phones!', 'Gekentert! Handys schütteln!'),

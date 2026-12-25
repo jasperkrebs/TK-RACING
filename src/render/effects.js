@@ -104,7 +104,7 @@ export function makeTrails(style, shared, waves, waveGlsl, boats = 3, points = 4
   const hist = Array.from({ length: boats }, () => []);
   return { mesh: m, step(list) {
     list.forEach((b, n) => {
-      const h = hist[n], f = [-Math.sin(b.h), -Math.cos(b.h)], now = { x: b.x - f[0] * 3.5, z: b.z - f[1] * 3.5, rx: Math.cos(b.h), rz: -Math.sin(b.h), k: Math.min(1, b.v / 5) * (1 - (b.foil ?? 0) * .3) };
+      const h = hist[n], f = [-Math.sin(b.h), -Math.cos(b.h)], now = { x: b.x - f[0] * 3.5, z: b.z - f[1] * 3.5, rx: Math.cos(b.h), rz: -Math.sin(b.h), k: Math.max(0, Math.min(1, b.v / 5)) * (1 - (b.foil ?? 0) * .3) };
       if (!h.length || Math.hypot(now.x - h[0].x, now.z - h[0].z) > gap) { h.unshift(now); if (h.length > points) h.pop(); }
       // the newest piece grows from nothing to one full gap; every point ages evenly with it, so the foam never jumps
       const part = Math.min(1, Math.hypot(now.x - h[0].x, now.z - h[0].z) / gap);

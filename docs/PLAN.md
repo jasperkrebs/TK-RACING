@@ -62,6 +62,7 @@ Believable to sailors, playable for everyone else.
 - **Wind shadow:** up to 40 m downwind of another boat you get up to a third less wind; the screen says so.
 - **Weather helm:** a heeled boat pulls towards the wind (strong in *Sailor*).
 - **Foils:** the boat rises bit by bit from about 13 knots, up to 50% faster at full height, and sinks slowly. Sharp turns cost height, wide ones hardly any. Passing a gate in the air gives a short boost.
+- **In irons:** a boat that stops with its bow in the wind is pushed backwards after a good second, up to about 6 knots. A brisk tack is through before that. Steering away gets it going again.
 - **Angles:** straight downwind is slow; gybing at about 140° gets there faster. Upwind about 45–50°.
 - **Gusts:** dark patches with white streaks, also on the map, with 1.4 times the wind. They drift downwind; sail through them for speed, and expect the push.
 - **Front sail:** the sail master sets it (2 s) with the wind from behind for a big push. Rolling it in takes 5 s, and towards the wind it only brakes.
@@ -94,7 +95,20 @@ Before every race you pick one of four courses, then anyone (on the computer or 
 | Wind | light, breeze, fresh, strong, extreme (6.6 to 12.6 m/s) |
 | Waves | flat, ripples, choppy, rough, monster |
 
-A race takes about 2 to 3 minutes.
+A slider in the lobby sets the distance between the gates, from 0.7 to 1.6 times the normal course. The computer remembers it. A race takes about 1.5 to 4 minutes, depending on that.
+
+Every race is set in a place drawn at random; nobody can choose. All six come up before one repeats. The style stays woodblock, but colours, skyline, islands, boats and gates change:
+
+| Place | Skyline and islands | Gate |
+|---|---|---|
+| Japan | Mount Fuji, pine islands, fishing boats | torii |
+| Hawaii | Diamond Head, palm beaches, outrigger canoes | tiki posts with a flower garland |
+| Santorini | caldera cliffs, white houses, blue domes, windmills | temple front |
+| Lofoten | snowy peaks, red huts on stilts, northern lights | carved gable with dragon heads |
+| North Sea | striped lighthouse, beach chairs, windmills, shrimp boats | two beacons with signal flags |
+| Caribbean | the Pitons, bright huts, wooden sloops | painted arch with a sun |
+
+A new place needs an entry in `src/render/themes.js` (colours), `src/render/scenery.js` (islands, boats, gate), a skyline in `src/render/sky.js` and a name in `src/text.js`.
 
 ## How it is built
 
