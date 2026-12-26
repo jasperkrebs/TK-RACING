@@ -294,20 +294,18 @@ function drawMap(cv, r) {
   x.strokeStyle = '#14243d'; x.lineWidth = w * .025; for (const g of r.gates) { x.beginPath(); for (const p of g.posts) x.lineTo(...P(...r.course(...p))); x.stroke(); }
   x.strokeStyle = '#cf3f2a'; x.lineWidth = w * .014; x.setLineDash([w * .03, w * .025]); x.beginPath(); r.gates.forEach((g, i) => x[i ? 'lineTo' : 'moveTo'](...P(g.u, g.c + (i % 2 ? 7 : -7)))); x.stroke();
 }
-// The smallest circle around all gates (close enough): start in the middle and step towards the furthest one.
-function around(gates) {
-  const pts = gates.flatMap((g) => g.posts); let [x, z] = [0, 1].map((i) => pts.reduce((sum, p) => sum + p[i], 0) / pts.length), r = 0;
-  for (let n = 1; n < 400; n++) { let f = pts[0]; r = 0; for (const p of pts) { const d = Math.hypot(p[0] - x, p[1] - z); if (d > r) { r = d; f = p; } } x += (f[0] - x) / (n + 1); z += (f[1] - z) / (n + 1); }
-  return { x, z, r };
-}
-// The round map in a race. It turns with the boat: up is where the bow points, so a gate on the left of the map is on your left.
+// The round map in a race. It never turns: the top gate is at the top, the bottom gate at the bottom, so the wind comes from above.
+// It shows your boat and the next gate, as close as the two allow, with some water around them for the gusts.
 function drawRadar(ui, r, me) {
   const cv = ui.map, b = view.see(me), size = Math.round(cv.clientWidth * 2); if (!size || b.x === undefined) return;
   if (cv.width !== size) cv.width = cv.height = size;
-  const x = cv.getContext('2d'), m = size * clamp(Math.pow(230 / cv.clientWidth, .75), .85, 1.6), R = size / 2, g = r.gates[b.gate], n = r.gates[b.gate + 1], from = r.gates[b.gate - 1], sn = Math.sin(b.h), cs = Math.cos(b.h);
+  const x = cv.getContext('2d'), m = size * clamp(Math.pow(230 / cv.clientWidth, .75), .85, 1.6), R = size / 2, g = r.gates[b.gate], n = r.gates[b.gate + 1], from = r.gates[b.gate - 1], sn = Math.sin(r.upHeading), cs = Math.cos(r.upHeading);
   // m sizes the symbols: on a small map they take up a larger share, so that they stay readable
-  // the whole course from the top gate to the bottom gate, always at the same scale; only a boat that leaves it makes the map wider
-  const all = ui.all?.race === r ? ui.all : ui.all = { race: r, ...around(r.gates) }, off = [all.x - b.x, all.z - b.z], far = Math.max(all.r + 45, Math.hypot(...off) + 25); ui.range = ui.range && ui.was === r ? ui.range + (far - ui.range) * .05 : far; ui.was = r;
+  const to = g ?? r.gates.at(-1), want = { x: (b.x + to.x) / 2, z: (b.z + to.z) / 2, range: Math.max(130, Math.hypot(b.x - to.x, b.z - to.z) * .58 + 40) };
+  if (ui.was !== r) { ui.was = r; ui.mid = { x: want.x, z: want.z }; ui.range = want.range; }
+  const now = performance.now(), ease = 1 - Math.exp((ui.at ?? now) / 500 - now / 500); ui.at = now;
+  const all = ui.mid; for (const q of ['x', 'z']) all[q] += (want[q] - all[q]) * ease; // glides over to the next gate
+  ui.range = Math.max(ui.range + (want.range - ui.range) * ease, Math.hypot(b.x - all.x, b.z - all.z) + 25);
   const k = R / ui.range, P = (px, pz) => { const dx = px - all.x, dz = pz - all.z; return [R + (dx * cs - dz * sn) * k, R + (dx * sn + dz * cs) * k]; }, [bx, by] = P(b.x, b.z);
   const shape = (pts, fill) => { x.beginPath(); for (const p of pts) x.lineTo(...P(...p)); x.closePath(); x.fillStyle = fill; x.fill(); };
   const gate = (q, colour, lw) => { let [p, o] = q.posts.map((v) => P(...v)); const mx = (p[0] + o[0]) / 2, my = (p[1] + o[1]) / 2, half = Math.hypot(p[0] - o[0], p[1] - o[1]) / 2, grow = Math.max(1, m * .034 / half);
@@ -343,7 +341,8 @@ function drawRadar(ui, r, me) {
     gate(g, g.finish ? '#e0a030' : '#cf3f2a', m * .018); enter(g, g.finish ? '#e0a030' : '#cf3f2a'); label(g, b.gate, g.finish ? '#9a6a10' : '#cf3f2a', m * .046);
   }
   for (const o of r.boats) if (o.i !== me) { const q = view.see(o.i); x.beginPath(); x.arc(...P(q.x, q.z), m * .016, 0, 7); x.fillStyle = TEAMS[o.i].color; x.fill(); x.strokeStyle = '#efe5c9'; x.lineWidth = m * .006; x.stroke(); }
-  const s = m * .03; x.beginPath(); x.moveTo(bx, by - s * 1.5); x.quadraticCurveTo(bx + s * 1.1, by, bx + s * .6, by + s); x.lineTo(bx - s * .6, by + s); x.quadraticCurveTo(bx - s * 1.1, by, bx, by - s * 1.5); // your boat, always in view
+  const s = m * .03; x.save(); x.translate(bx, by); x.rotate(r.upHeading - b.h); // your boat, always in view, turned the way it sails
+  x.beginPath(); x.moveTo(0, -s * 1.5); x.quadraticCurveTo(s * 1.1, 0, s * .6, s); x.lineTo(-s * .6, s); x.quadraticCurveTo(-s * 1.1, 0, 0, -s * 1.5); x.restore();
   x.fillStyle = TEAMS[me].color; x.fill(); // smaller than life on the water, so that the course stays readable
   x.strokeStyle = '#efe5c9'; x.lineWidth = m * .009; x.stroke();
 }
