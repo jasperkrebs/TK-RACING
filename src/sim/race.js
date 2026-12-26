@@ -62,11 +62,12 @@ export const apparent = (rel, wind, v) => Math.atan2(wind * Math.sin(rel), wind 
 const DEEP = [[0, 1], [135, 1], [150, 1.17], [165, 1.48], [180, 1.72]];
 export function deepGain(twa, deep = 0) { const d = Math.abs(twa) / DEG; for (let i = 1; i < DEEP.length; i++) if (d <= DEEP[i][0]) { const [a, x] = DEEP[i - 1], [b, y] = DEEP[i]; return 1 + (lerp(x, y, (d - a) / (b - a)) - 1) * deep; } return 1; }
 
+const farOut = (r) => r * 3; // a gust forms and dies this far beyond the course, so that it is fully grown before it reaches it
 export const SHADOW = 75; // metres behind a sail until the wind has recovered
 // A gust is an uneven patch, not a circle: how far it reaches in a direction (radians, 0 = downwind). ocean.js draws the same outline.
 export const gustReach = (g, a) => g.r * (1 + .2 * Math.sin(2 * a + g.p[0]) + .17 * Math.sin(3 * a + g.p[1]) + .1 * Math.sin(5 * a + g.p[2]));
-// It rolls in, blows and dies away again. 0..1
-export const gustForce = (g) => clamp(g.age / 5) * clamp((g.life - g.age) / 7);
+// It never starts or stops on the course: its force only grows and fades beyond the edges (g.force), and breathes a little on the way. 0..1
+export const gustForce = (g) => (g.force ?? 1) * (.9 + .1 * Math.sin(g.age * .12 + g.p[0]));
 
 export const emptyControls = () => ({
   helm: 'bot', sail: 'bot',        // 'human' or 'bot'
@@ -108,18 +109,19 @@ export class Race {
   // Metres past the start line (minus = before it) and to the right of its middle.
   fromStart(b) { const g = this.gates[0]; return [b.x * g.normal[0] + b.z * g.normal[1], b.x * g.side[0] + b.z * g.side[1]]; }
 
-  // Most gusts come in over the windward edge and last for most of a leg, so a crew can see them coming and choose its side. For a minute
-  // or so one side of the course gets more of them, then the other. A new one is announced on the map (age < 0) before it blows.
+  // Gusts come in from beyond the windward edge, drift down the whole course with the wind and leave at the bottom, so a crew sees them
+  // coming and can choose its side. For a minute or so more of them come down one side, then the other.
   newGust(anywhere) {
-    const [u0, u1, c0, c1] = this.cfg.bounds, r = this.random, windward = !anywhere && r() > .4, others = this.gusts ?? [];
-    const rich = Math.sin(this.t * .045 + this.phase) > 0 ? 0 : .5; let x, z;
+    const [u0, u1, c0, c1] = this.cfg.bounds, r = this.random, size = (42 + r() * 38) * Math.max(1, this.cfg.spread ?? 1) ** .7, top = u1 + farOut(size), u = anywhere ? lerp(u0 - farOut(size), top, r()) : top, speed = this.cfg.wind * (.72 + r() * .12);
+    const rich = Math.sin((this.t - (top - u) / speed) * .045 + this.phase) > 0 ? 0 : .5; let x, z; // as if the ones already here had come in one after the other
     for (let i = 0; i < 6; i++) { // not on top of another one, if there is room
-      const c = r() < .72 ? rich + r() * .5 : .5 - rich + r() * .5; [x, z] = this.world(windward ? u1 + 20 + r() * 50 : lerp(u0, u1, r()), lerp(c0, c1, c));
-      if (others.every((g) => Math.hypot(g.x - x, g.z - z) > 110)) break;
+      const c = r() < .7 ? rich + r() * .5 : .5 - rich + r() * .5; [x, z] = this.world(u, lerp(c0, c1, c));
+      if (this.gusts.every((g) => Math.hypot(g.x - x, g.z - z) > g.r + size)) break;
     }
-    const life = 60 + r() * 50, big = Math.min(1.6, Math.max(1, this.cfg.spread ?? 1) ** .4);
-    return { x, z, r: (40 + r() * 38) * big, k: this.cfg.gust * (.75 + r() * .55), long: .8 + r() * .8, p: [r() * 6.28, r() * 6.28, r() * 6.28], life, age: anywhere ? r() * life * .7 : -8 };
+    return this.edge({ x, z, r: size, k: this.cfg.gust * (.75 + r() * .55), long: .8 + r() * .8, p: [r() * 6.28, r() * 6.28, r() * 6.28], speed, turn: [r() - .5, r() - .5, r() - .5], age: r() * 50 });
   }
+  // full strength everywhere on the course, nothing at the far end of the strip above and below it
+  edge(g) { const [u0, u1] = this.cfg.bounds, [u] = this.course(g.x, g.z), far = farOut(g.r); g.force = smooth(0, far * .5, Math.min(u1 + far - u, u - u0 + far)); return g; }
 
   // Where a boat's dirty air goes: along the wind as that boat feels it. Upwind that is behind it to leeward. Downwind it runs ahead of a
   // slow boat, so whoever comes from behind steals the wind; a foiler outruns it, so there the boat in front has the clean air.
@@ -151,8 +153,9 @@ export class Race {
     this.t += dt; this.clock += dt;
     this.windHeading = this.upHeading + this.cfg.shift * DEG * (Math.sin(this.t * .045) + .5 * Math.sin(this.t * .11 + 1));
     this.gusts.forEach((g, i) => {
-      g.age += dt; g.x += this.to[0] * this.cfg.wind * .7 * dt; g.z += this.to[1] * this.cfg.wind * .7 * dt;
-      if (g.age > g.life || this.course(g.x, g.z)[0] < this.cfg.bounds[0] - 50) this.gusts[i] = this.newGust(false);
+      const way = (g.speed ?? this.cfg.wind * .75) * dt; g.age += dt; g.x += Math.sin(this.windHeading) * way; g.z += Math.cos(this.windHeading) * way; // with the wind, also when it shifts
+      if (g.turn) for (let n = 0; n < 3; n++) g.p[n] += g.turn[n] * .06 * dt; // its outline changes slowly
+      if (this.course(this.edge(g).x, g.z)[0] <= this.cfg.bounds[0] - farOut(g.r)) this.gusts[i] = this.newGust(false);
     });
     if (this.clock >= 0 && this.clock - dt < 0) {
       this.events.push({ type: 'gun' });

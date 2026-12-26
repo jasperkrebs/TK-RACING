@@ -279,9 +279,8 @@ test('the 470 is fastest to a mark dead downwind by sailing straight at it, the 
     for (let k = 0; k < 1500; k++) { b.h = race.windHeading - deg * DEG; c.sheet = bestSheet(b.awa); c.weight = balance(b); race.step(1 / 60, [c]); } return b.v * Math.cos((180 - deg) * DEG); };
   assert.ok(made('470', 176) > made('470', 142) * 1.08, `${made('470', 176)} ${made('470', 142)}`); assert.ok(made('nacra17', 176) < made('nacra17', 142));
 });
-test('gusts are uneven patches that come, push hard and go', () => {
+test('gusts are uneven patches that push hard', () => {
   const r = make(0, 4), g = r.gusts[0], reach = Array.from({ length: 24 }, (_, i) => gustReach(g, i / 24 * 6.28)); assert.ok(Math.max(...reach) > Math.min(...reach) * 1.25);
-  assert.equal(gustForce({ age: 0, life: 50 }), 0); assert.equal(gustForce({ age: 20, life: 50 }), 1); assert.equal(gustForce({ age: 50, life: 50 }), 0);
   const v = (k) => { const h = hold(0, 90, { sail: 'bot' }, 20); h.race.gusts = [{ x: h.b.x, z: h.b.z, r: 4000, k, age: 9, life: 999, long: 1, p: [0, 0, 0] }]; for (let i = 0; i < 480; i++) { h.b.h = h.race.windHeading - 90 * DEG; h.race.step(1 / 60, [h.c]); } return h.b.v; };
   assert.ok(v(.5) > v(0) * 1.25, `${v(.5)} ${v(0)}`);
 });
@@ -306,6 +305,12 @@ test('dirty air trails along the apparent wind: a 470 downwind blankets the boat
   assert.ok(x * -Math.sin(o.h) + z * -Math.cos(o.h) < -.5, 'behind the boat'); assert.ok(r.windAt(o.x + x * 20, o.z + z * 20, r.boats[1]) < r.cfg.wind * .75);
   const u = new Race({ ...makeRace(0, 2, 0), gusts: 0, boat: 'nacra17' }, { travel, teams: 2 }), p = u.boats[0]; p.h = u.windHeading - 48 * DEG; p.v = 11; const [ux, uz] = u.dirty(p); assert.ok(ux * -Math.sin(p.h) + uz * -Math.cos(p.h) < -.5 && ux * u.to[0] + uz * u.to[1] > .5);
 });
-test('new gusts are announced before they blow and mostly come in from windward', () => {
-  const r = make(0, 2), g = Array.from({ length: 400 }, () => r.newGust(false)); assert.ok(g.every((q) => q.age < 0 && gustForce(q) === 0)); assert.ok(g.filter((q) => r.course(q.x, q.z)[0] > r.cfg.bounds[1]).length > 180);
+test('gusts drift with the wind from top to bottom and never appear or vanish on the course', () => {
+  for (const [w, spread] of [[2, 1.5], [4, 3.8]]) { const r = new Race({ ...makeRace(3, w, 0, spread) }, { travel, teams: 1 }), [u0, u1] = r.cfg.bounds, on = (g) => { const [u] = r.course(g.x, g.z); return u > u0 && u < u1; }; let born = 0, seen = r.gusts.map((g) => [g, gustForce(g)]);
+    for (const g of r.gusts) assert.ok(!on(g) || g.force === 1);
+    for (let i = 0; i < 60 * 300; i++) { const at = r.gusts.map((g) => [g.x, g.z]), h = r.windHeading; r.step(1 / 60, [emptyControls()]);
+      r.gusts.forEach((g, n) => { const [was, force] = seen[n]; if (g !== was) { born++; assert.ok(!on(g) && !on(was) && gustForce(g) < .01 && force < .01, 'only beyond the edges'); }
+        else { assert.ok(Math.abs(gustForce(g) - force) < .01, 'no jump'); assert.ok(((g.x - at[n][0]) * Math.sin(r.windHeading) + (g.z - at[n][1]) * Math.cos(r.windHeading)) * 60 > r.cfg.wind * .7, 'downwind'); } });
+      seen = r.gusts.map((g) => [g, gustForce(g)]); }
+    assert.ok(born > 3, `${born}`); }
 });

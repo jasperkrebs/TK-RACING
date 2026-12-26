@@ -33,5 +33,5 @@ export const spreadFor = (metres) => metres / DRAWN; // the courses above, stret
 // One race: a course, where the two wheels stopped (0..4) and how far apart the gates are.
 export function makeRace(course, wind, sea, spread = 1) {
   const worst = Math.max(wind, sea), c = COURSES[course], wide = (x) => Math.sign(x) * ((Math.abs(x) - 90) * spread + 90), [u0, u1, c0, c1] = c.bounds;
-  return { ...c, gates: c.gates.map(([u, x, dir]) => [u * spread, x * spread, dir]), bounds: [u0, wide(u1), Math.min(c0, wide(c0)), Math.max(c1, wide(c1))], ...WINDS[wind], gusts: Math.round(WINDS[wind].gusts * .65 * Math.max(1, spread) ** 1.3), sea: SEAS[sea], gust: .5, countdown: 40, spread, greatWave: sea > 1, look: worst < 2 ? 'morning' : worst < 3 ? 'afternoon' : 'storm' };
+  return { ...c, gates: c.gates.map(([u, x, dir]) => [u * spread, x * spread, dir]), bounds: [u0, wide(u1), Math.min(c0, wide(c0)), Math.max(c1, wide(c1))], ...WINDS[wind], gusts: Math.round(WINDS[wind].gusts * .95 * Math.max(1, spread) ** .5), sea: SEAS[sea], gust: .5, countdown: 40, spread, greatWave: sea > 1, look: worst < 2 ? 'morning' : worst < 3 ? 'afternoon' : 'storm' };
 }

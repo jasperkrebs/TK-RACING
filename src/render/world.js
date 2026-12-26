@@ -26,8 +26,8 @@ export function makeView(canvas) {
   function paint(b) {
     const { race, ocean: { paint: u } } = world, g = race.gates[b.gate];
     u.uBox.value.set(...race.cfg.bounds);
-    const { gusts, shapes } = world.ocean, near = race.gusts.map((q) => [Math.hypot(q.x - b.x, q.z - b.z) - q.r, q]).sort((p, q) => p[0] - q[0]); // the ones closest to this boat
-    gusts.forEach((v, i) => { const q = near[i]?.[1]; if (q) { v.set(q.x, q.z, q.r, gustForce(q) * Math.min(1, .15 + q.k * 1.35)); shapes[i].set(...q.p, q.long); } else v.w = 0; });
+    const { gusts, shapes } = world.ocean, near = race.gusts.map((q) => [Math.hypot(q.x - b.x, q.z - b.z) - q.r, q]).sort((p, q) => p[0] - q[0]), last = near[gusts.length]?.[0] ?? Infinity; // the ones closest to this boat; where there are more, the furthest fade in and out
+    gusts.forEach((v, i) => { const q = near[i]?.[1]; if (q) { v.set(q.x, q.z, q.r, gustForce(q) * Math.min(1, .15 + q.k * 1.35) * Math.max(0, Math.min(1, (last - near[i][0]) / 120))); shapes[i].set(...q.p, q.long); } else v.w = 0; });
     u.uStart.value.set(race.clock < 0 ? 1 : b.gate === 0 || race.clock < 6 ? 2 : 0, START_HALF, ...race.gates[0].normal);
     if (g && !g.start) { u.uGate.value.set(g.x, g.z, ...g.side); u.uGateInfo.value.set(g.half, g.finish ? 2 : 1); } else u.uGateInfo.value.set(0, 0);
   }

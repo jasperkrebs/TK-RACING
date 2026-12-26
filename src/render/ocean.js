@@ -22,7 +22,7 @@ function ringGrid(rings, spokes, r0, r1) {
 }
 
 export function makeOcean(style, shared, waves, opts = {}) {
-  const gusts = Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 1, 0)); // x, z, radius, strength; the race fills these
+  const gusts = Array.from({ length: 14 }, () => new THREE.Vector4(0, 0, 1, 0)); // x, z, radius, strength; the race fills these
   const shapes = gusts.map(() => new THREE.Vector4(0, 0, 0, 1)); // their outline: three phases and the stretch along the wind
   const boats = Array.from({ length: opts.boats ?? 3 }, () => new THREE.Vector4()); // x, z, heading, speed 0..1
   const rings = boats.map(() => new THREE.Vector4()); // a splash that runs outwards: x, z, age, strength
@@ -38,7 +38,7 @@ export function makeOcean(style, shared, waves, opts = {}) {
       void main(){ vP=position.xz+uCenter; float far=1.-smoothstep(350.,1100.,length(position.xz));
       vW=vec3(vP.x,0.,vP.y)+waveOffset(vP)*far; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     fragmentShader: `${COMMON} ${WAVES_GLSL}
-      uniform vec3 uC[4],uSky; uniform vec4 uBoats[BOATS],uRings[BOATS],uGusts[10],uShapes[10]; uniform float uWakeLen; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
+      uniform vec3 uC[4],uSky; uniform vec4 uBoats[BOATS],uRings[BOATS],uGusts[14],uShapes[14]; uniform float uWakeLen; uniform vec2 uTravel; varying vec2 vP; varying vec3 vW;
 
       float wake(vec2 p){ float f=0.;
         for(int i=0;i<BOATS;i++){ vec4 b=uBoats[i]; vec2 d=p-b.xy; float c=cos(b.z),s=sin(b.z);
@@ -54,8 +54,8 @@ export function makeOcean(style, shared, waves, opts = {}) {
       // short crescents lying across the wind, bulging downwind; s: how large, d: how far away
       float ripples(vec2 q,float s,float d){ float r=0.; q/=vec2(s,s*mix(1.,2.6,smoothstep(20.,160.,d))); q.x+=noise(q*.35)*1.2;
         for(int i=0;i<2;i++){ float k=float(i); vec2 p=vec2(q.x/2.6+k*.5,(q.y-uTime*(1.5+k*.5)/s)/1.25+k*.37); p.x+=.5*mod(floor(p.y),2.); vec2 c=floor(p), f=fract(p)-.5; float h=hash(c+k*17.);
-          f.x+=(h-.5)*.25; float x=f.x/(.32+.16*h), y=f.y+(h-.5)*.4+x*x*.16, wd=mix(.095,.24,smoothstep(30.,170.,d))*(1.-x*x), fw=fwidth(p.y)*.8+.01;
-          r=max(r,step(abs(x),1.)*step(.12,h)*(1.-smoothstep(wd-fw,wd+fw,abs(y)))*clamp(wd*1.6/fw,0.,1.)); }
+          f.x+=(h-.5)*.25; float x=f.x/(.32+.16*h), y=f.y+(h-.5)*.4+x*x*.16, wd=mix(.07,.2,smoothstep(30.,170.,d))*(1.-x*x), fw=fwidth(p.y)*.8+.01;
+          r=max(r,step(abs(x),1.)*step(.38,h)*(1.-smoothstep(wd-fw,wd+fw,abs(y)))*clamp(wd*1.6/fw,0.,1.)); }
         return r; }
       uniform vec4 uBox,uGate,uStart; uniform vec2 uGateInfo; uniform vec3 uPaint[3];
       // broadcast graphics painted on the sea: start box, lines, course edge
@@ -88,7 +88,7 @@ export function makeOcean(style, shared, waves, opts = {}) {
         float warp=fbm(vP*.07+uTime*.02);
         float gust=smoothstep(.56,.72,fbm(vP*.014-uTravel*uTime*.09));
       #ifdef GUSTS
-        gust=0.; for(int i=0;i<10;i++){ vec4 g=uGusts[i]; if(g.w>0.){ vec4 q=uShapes[i]; vec2 e=vW.xz-g.xy; e=vec2(dot(e,uTravel)/q.w,dot(e,vec2(-uTravel.y,uTravel.x))); float l=length(e); if(l<g.z*1.7){ float a=atan(e.y,e.x); // same outline as gustReach() in race.js
+        gust=0.; for(int i=0;i<14;i++){ vec4 g=uGusts[i]; if(g.w>0.){ vec4 q=uShapes[i]; vec2 e=vW.xz-g.xy; e=vec2(dot(e,uTravel)/q.w,dot(e,vec2(-uTravel.y,uTravel.x))); float l=length(e); if(l<g.z*1.7){ float a=atan(e.y,e.x); // same outline as gustReach() in race.js
           gust=max(gust,g.w*(1.-smoothstep(.6,1.04,l/(g.z*(1.+.2*sin(2.*a+q.x)+.17*sin(3.*a+q.y)+.1*sin(5.*a+q.z)))+(warp-.5)*.35))); } } }
       #endif
         vec2 ce=cells(vP*.75+warp*2.,uTime*.7), cb=cells(vP*.2+warp,uTime*.4);
@@ -123,14 +123,13 @@ export function makeOcean(style, shared, waves, opts = {}) {
           float shade=0.; for(int i=0;i<BOATS;i++){ vec2 q=vW.xz-uBoats[i].xy; float b=-q.y+2.+(warp-.5)*3.; if(b>0.&&b<30.) shade=max(shade,aa((1.-b/30.)*3.4+.2-abs(q.x+b*.1+(warp-.5)*2.))); }
           col=mix(col,col*vec3(.5,.6,.78),shade*.75);
         }
-        col=mix(col,uC[0]*.62,min(1.,gust*.95)*(1.-sun*.25));
+        col=mix(col,uC[0]*.62,gust*.66*(1.-sun*.3));
       #ifdef GUSTS
         // cat's paws: a gust ruffles the water into many short white ripples that run downwind. They are drawn larger the further
         // away they are, so a patch stands out right up to the horizon.
         if(gust>.02){ float lv=max(0.,log2(d/24.)), l0=floor(lv), on2=smoothstep(.3,.7,lv-l0); vec2 rq=vec2(across,along); // stretched too, because one looks at them from a low angle
           float rip=mix(ripples(rq,exp2(l0),d),ripples(rq,exp2(l0+1.),d),on2);
-          col=mix(col,uC[3],rip*smoothstep(.12,.5,gust)*.95);
-          float ed=(gust-.2)/max(.02,fwidth(gust)+.04); col=mix(col,uC[3],(1.-smoothstep(.5,1.3,abs(ed)))*step(.45,noise(vP*.16+uTime*.3))*.7); } // a broken white edge
+          col=mix(col,uC[3],rip*smoothstep(.15,.75,gust)*mix(.5,.7,smoothstep(40.,170.,d))); }
       #endif
         col=mix(col,uInk,aa(foam+.075)*(1.-aa(foam))*near);
         vec3 fc=mix(uC[3],uC[2],aa(ce.x-.47)*aa(.16-foam)*near*.8);
