@@ -1,5 +1,5 @@
 import { makeView } from '../src/render/world.js';
-import { Race, SHADOW, gustReach, gustForce, emptyControls, clamp, wrap } from '../src/sim/race.js';
+import { Race, SHADOW, SWING, gustReach, gustForce, emptyControls, clamp, wrap } from '../src/sim/race.js';
 import { BOATS, boatClass } from '../src/sim/boats.js';
 import { COURSES, ROUNDS, DISTANCE, spreadFor, makeRace } from '../src/sim/courses.js';
 import { Spin, drawWheels, wheelsHtml, fieldAt, fingerAt } from './wheel.js';
@@ -209,6 +209,7 @@ function onEvent(e) {
   if (e.type === 'crash') { flash[e.boat] = performance.now() + 1500; sour[e.boat] = true; praise[e.boat] = CRASH; view.slam(e.boat, 1); }
   const tell = (i, text, secs, bad) => { flash[i] = performance.now() + secs * 1000; praise[i] = text; sour[i] = bad; };
   if (e.type === 'smash') { sound.smash(); view.slam(e.boat, 1); view.slam(e.other, 1); why[e.boat] = `${HINTS.fault} ${RULES[e.rule]}`; tell(e.other, L(`You had right of way! ${TEAMS[e.boat].name} is at fault`, `Ihr hattet Vorfahrt! ${TEAMS[e.boat].name} ist schuld`), 3.5); }
+  if (e.type === 'shift' && e.big) race.boats.forEach((b, i) => { if (!b.finish && !b.capsized) tell(i, e.left ? L('◀ Big wind shift to the left!', '◀ Großer Winddreher nach links!') : L('Big wind shift to the right! ▶', 'Großer Winddreher nach rechts! ▶'), 2.5, false); });
   if (e.type === 'post') { sound.smash(); view.slam(e.boat, 1); why[e.boat] = HINTS.post; }
   if (e.type === 'back') { sound.gate(false); tell(e.boat, L('Good, now start again!', 'Gut, jetzt neu starten!'), 2.5); }
   if (e.type === 'wrong' || e.type === 'undo') { sound.oops(); tell(e.boat, e.type === 'undo' ? L('Back through the gate: it no longer counts. Go around the outside!', 'Zurück durchs Tor: Es zählt nicht mehr. Außen herum!') : L('Wrong way through! Go around the outside', 'Falsche Richtung! Außen um das Tor herum'), 4, true); }
@@ -225,12 +226,13 @@ function buildHuds() {
   $('huds').innerHTML = TEAMS.slice(0, teams).map((t, i) => `<div class="hud" style="--team:${t.color};--on:${t.on}">
     <div class="place"><b></b><span>${esc(crewNames(i))}</span></div>
     <div class="next"><span></span></div><div class="then"><span></span></div>
-    <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><g><path class="arrow" d="M50 27 39 11 47 13 47 -3 53 -3 53 13 61 11Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="boom" d="M50 42V74"/></svg>
+    <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><g><path class="arrow" d="M50 33 34 10 45 14 45 -8 55 -8 55 14 66 10Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="boom" d="M50 42V74"/></svg>
+    <div class="wind"><b></b><i class="turn"></i><div class="swing"><i></i></div></div>
     <canvas class="map"></canvas><p class="say"><span></span><i></i></p>
     <div class="tag after"></div><div class="tag next1"><b></b><span></span></div><div class="boost"><span class="gust">${L('Gust!', 'Böe!')}</span><span>${race.kind.fly < .3 ? L('Planing', 'Gleiten') : L('Foils', 'Foils')}</span><span>${L('Level', 'Aufrecht')}</span><span${race.kind.front ? '' : ' hidden'}>${L('Front sail', 'Vorsegel')}</span></div>
     <div class="trim"><em style="font-style:normal"></em><b></b><div class="gauge"><i></i></div></div></div>`).join('');
   huds = [...$('huds').children].map((e) => { const q = (s) => e.querySelector(s);
-    return { place: q('.place b'), crew: q('.place span'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), nogo: q('.nogo'), boom: q('.boom'), then: q('.then'), thenT: q('.then span'), after: q('.after'), tag: q('.next1'), tagN: q('.next1 b'), tagD: q('.next1 span'), gust: q('.gust'), boost: [...e.querySelectorAll('.boost span:not(.gust)')], map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
+    return { place: q('.place b'), crew: q('.place span'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), wind: q('.wind b'), turn: q('.turn'), swing: q('.swing i'), nogo: q('.nogo'), boom: q('.boom'), then: q('.then'), thenT: q('.then span'), after: q('.after'), tag: q('.next1'), tagN: q('.next1 b'), tagD: q('.next1 span'), gust: q('.gust'), boost: [...e.querySelectorAll('.boost span:not(.gust)')], map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
 }
 const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 function hud(t) {
@@ -248,10 +250,12 @@ function hud(t) {
       const dist = Math.round(Math.hypot(b.x - g.x, b.z - g.z) / 5) * 5, name = g.start ? L('Start', 'Start') : g.finish ? L('Finish', 'Ziel') : `${L('Gate', 'Tor')} ${b.gate}/${race.gates.length - 1}`;
       set(h.dist, race.clock < 0 ? lineTiming(b) : `${name} · ${dist} m`);
       const tag = view.tag(i); h.tag.hidden = !tag;
-      if (tag) { h.tag.className = `tag next1${tag.seen ? '' : tag.side > 0 ? ' right' : ' left'}${g.finish ? ' gold' : ''}`; h.tag.style.left = tag.seen ? `${clamp(tag.x, .17, .66) * 100}%` : ''; h.tag.style.top = tag.seen ? `${clamp(tag.y, .31, .34) * 100}%` : '';
+      if (tag) { h.tag.className = `tag next1${tag.seen ? '' : tag.side > 0 ? ' right' : ' left'}${g.finish ? ' gold' : ''}`; h.tag.style.left = tag.seen ? `${clamp(tag.x, .17, .54) * 100}%` : ''; h.tag.style.top = tag.seen ? `${clamp(tag.y, .31, .34) * 100}%` : '';
         set(h.tagN, tag.seen ? name : tag.side > 0 ? `${name} ▶` : `◀ ${name}`); set(h.tagD, `${dist} m${!g.start && race.past(g, b.x, b.z) > 2 ? ` · ${L('go around', 'außen herum')}` : ''}`); }
     }
-    h.v = (h.v ?? b.v) + (b.v - (h.v ?? b.v)) * .15; set(h.kn, `${Math.round(h.v * 1.944)} kn`); h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
+    h.v = (h.v ?? b.v) + (b.v - (h.v ?? b.v)) * .15; set(h.kn, `${Math.round(race.knots({ ...b, v: h.v }))} kn`);
+    h.w = (h.w ?? b.wind) + (b.wind - (h.w ?? b.wind)) * .06; set(h.wind, `${Math.round(race.windKnots({ wind: h.w }))} kn`); // the wind at this boat: more in a gust, less in dirty air
+    const turn = race.turning ?? 0; h.swing.style.left = `${50 - race.shift / SWING * 50}%`; h.turn.className = `turn${turn ? ' on' : ''}`; set(h.turn, turn > 0 ? L('◀ turns left', '◀ dreht links') : turn < 0 ? L('turns right ▶', 'dreht rechts ▶') : L('Wind', 'Wind')); h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
     h.boom.setAttribute('transform', `rotate(${-b.boom * b.swing * DEG} 50 42)`);
     h.gust.hidden = !b.inGust; h.boost[0].style.setProperty('--lift', `${Math.min(1, b.foil / race.kind.fly) * 100}%`); h.boost[0].className = b.edge > .3 ? 'edge' : ''; h.boost[1].className = b.level > .6 ? 'on' : ''; h.boost[2].className = b.front > .05 && b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
     const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : flash[i] > t && hi !== 'shake' ? praise[i] : hi === 'shake' && b.smashed ? why[i] ?? HINTS.shake : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'giveway', 'around', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
@@ -323,6 +327,10 @@ function drawRadar(ui, r, me) {
   for (const q of r.gusts) { if (Math.hypot(q.x - all.x, q.z - all.z) - q.r * 1.8 > ui.range) continue;
     const force = gustForce(q), ring = (part) => { x.beginPath(); for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * Math.PI, l = gustReach(q, a) * part * .92, u = Math.cos(a) * l * q.long, v = Math.sin(a) * l; x.lineTo(...P(q.x + Math.cos(down) * u - Math.sin(down) * v, q.z + Math.sin(down) * u + Math.cos(down) * v)); } x.closePath(); };
     for (const part of [1, .62]) { ring(part); x.globalAlpha = force * Math.min(.75, q.k * .95); x.fillStyle = '#17497a'; x.fill(); } }
+  // the wind itself: small arrows that run across the course the way it blows right now
+  { const wx = Math.sin(r.windHeading), wz = Math.cos(r.windHeading), L2 = ui.range * 2.1, z = m * .024; x.strokeStyle = '#fffaf0'; x.lineWidth = m * .009; x.globalAlpha = .75; x.lineJoin = 'round';
+    for (let i = 0; i < 16; i++) { const a = (((i * .618 + r.t * .05) % 1) - .5) * L2, c = ((i + .5) / 16 - .5) * L2, [px, py] = P(all.x + wx * a - wz * c, all.z + wz * a + wx * c), nx = wx * cs - wz * sn, ny = wx * sn + wz * cs;
+      x.beginPath(); for (const [f, k2] of [[-3.4, 0], [0, 0], [-1, .8], [0, 0], [-1, -.8]]) x.lineTo(px + (nx * f - ny * k2) * z, py + (ny * f + nx * k2) * z); x.stroke(); } x.globalAlpha = 1; }
   // the dirty air behind every sail: stay out of the others', put yours on them
   x.globalAlpha = .55; for (const o of r.boats) { if (o.capsized || o.finish) continue; const q = o.i === me ? b : view.see(o.i); if (q.x === undefined) continue; const [ax, az] = r.dirty(o), p = (l, c) => [q.x + ax * l - az * c, q.z + az * l + ax * c]; shape([p(0, 2.5), p(SHADOW * .8, 12), p(SHADOW * .8, -12), p(0, -2.5)], '#f3dfb0'); } x.globalAlpha = 1;
   r.gates.forEach((q, i) => { if (i > b.gate + 1 && !(g && q.x === g.x && q.z === g.z) && !(q.x === n.x && q.z === n.z)) { const [p, o] = q.posts.map((v) => P(...v)); x.strokeStyle = '#5f7c84'; x.lineWidth = m * .012; x.beginPath(); x.moveTo(...p); x.lineTo(...o); x.stroke(); } });

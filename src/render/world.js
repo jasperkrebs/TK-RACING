@@ -52,7 +52,7 @@ export function makeView(canvas) {
     update(dt, part = 1) {
       const { race, look: views, spray } = world, t = race.t - (1 - part) / 60, near = (rate) => 1 - Math.exp(-dt * rate), many = (n) => Math.floor(n * dt + Math.random());
       const turnTo = (a, b) => b - a - 2 * Math.PI * Math.round((b - a) / (2 * Math.PI));
-      world.shared.uTime.value = t; spray.drift[0] = race.to[0] * race.cfg.wind * .45; spray.drift[1] = race.to[1] * race.cfg.wind * .45;
+      world.shared.uTime.value = t; spray.drift[0] = Math.sin(race.windHeading) * race.cfg.wind * .45; spray.drift[1] = Math.cos(race.windHeading) * race.cfg.wind * .45;
       race.boats.forEach((real, i) => {
         const s = views[i], b = s.see, was = real.was; Object.assign(b, real);
         if (was && !real.capsized) for (const k in was) b[k] = k === 'h' ? was.h + turnTo(was.h, real.h) * part : was[k] + (real[k] - was[k]) * part;

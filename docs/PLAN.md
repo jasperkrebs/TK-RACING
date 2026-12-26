@@ -167,3 +167,9 @@ The sea uses one wave formula for both picture and physics, so boats float on ex
 3. **Polish:** music, better sounds, a short practice sail for each job.
 
 Later: water cannon, more courses, right-of-way rules.
+
+## Wind shifts and knots
+
+The wind rests, swings over within some seconds, mostly back across the middle, sometimes further the same way, and trembles a little; about one swing in eight goes from one end to the other. It never leaves 15 degrees to either side (30 in all). More wind: wider, more often, with stronger gusts and more coming and going.
+
+The displays show realistic knots (`knots` in `boats.js`, `kn` in `courses.js`), while the race itself runs faster than life. Change the numbers there, not the physics.

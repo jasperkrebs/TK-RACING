@@ -314,3 +314,15 @@ test('gusts drift with the wind from top to bottom and never appear or vanish on
       seen = r.gusts.map((g) => [g, gustForce(g)]); }
     assert.ok(born > 3, `${born}`); }
 });
+
+test('the wind turns within 30 degrees, smoothly, more in a storm, and sometimes from one end to the other', () => {
+  const run = (wind) => { let sum = 0, n = 0, big = 0, swings = 0; for (let seed = 0; seed < 6; seed++) { const r = new Race({ ...makeRace(0, wind, 0), gusts: 0 }, { travel, teams: 1 });
+    for (let i = 0; i < 60 * 400; i++) { const was = r.windHeading; r.step(1 / 60, [emptyControls()]); const off = wrap(r.windHeading - r.upHeading) / DEG;
+      assert.ok(Math.abs(off) <= 15.01, 'never further than 15 to either side'); assert.ok(Math.abs(wrap(r.windHeading - was)) / DEG < .15, 'no jump'); sum += Math.abs(off); n++; for (const e of r.takeEvents()) if (e.type === 'shift') { swings++; if (e.big) big++; } } } return { mean: sum / n, big, swings }; };
+  const calm = run(0), storm = run(4); assert.ok(storm.mean > calm.mean * 1.4, `${calm.mean} ${storm.mean}`); assert.ok(storm.swings > calm.swings); assert.ok(storm.big + calm.big > 0);
+});
+test('the speed display shows what such a boat really does', () => {
+  const top = { ac40: [30, 46], nacra17: [18, 30], '49er': [14, 25], 470: [8, 16], imoca: [16, 30] };
+  for (const [boat, [lo, hi]] of Object.entries(top)) { let best = 0; for (const wind of [0, 2, 4]) for (const deg of [48, 90, 120, 145]) { const r = new Race({ ...makeRace(0, wind, 0), boat, gusts: 0, shift: 0, bounds: [-1e5, 1e5, -1e5, 1e5] }, { travel, teams: 1 }), b = r.boats[0], c = { ...emptyControls(), helm: 'human', sail: 'bot' };
+    for (let k = 0; k < 1200; k++) { b.h = r.windHeading - deg * DEG; r.step(1 / 60, [c]); if (!b.capsized) best = Math.max(best, r.knots(b)); } } assert.ok(best > lo && best < hi, `${boat} ${best}`); }
+});
