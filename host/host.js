@@ -92,11 +92,16 @@ function allReady() {
   const s = seated(); if (!s.length || !s.every((p) => p.ready || p.id === KEYS)) return;
   if (phase === 'intro') { if (weather) go('sail'); } else if (phase === 'results') next();
 }
+// What the helm sees around the boat, bow up: [angle to the right, metres] of the next gate, the one after it and the others.
+function lookout(b) {
+  const at = (q) => [short(-wrap(race.headingTo(b, q.x, q.z) - b.h)), Math.round(Math.hypot(q.x - b.x, q.z - b.z))], g = race.gates[b.gate], n = race.gates[b.gate + 1];
+  return { tw: short(b.rel), cue: b.cue ? [b.cue.in, b.cue.turn] : 0, g: g ? [...at(g), short(-wrap(g.heading - b.h)), g.start ? 0 : g.finish ? -1 : b.gate] : 0, a: n ? at(n) : 0, o: race.boats.filter((o) => o !== b && !o.finish).map((o) => [...at(o), o.i]) };
+}
 // During a race the small boat on the phones moves with the real one: a short message, 30 times a second.
 const short = (v) => Math.round(v * 1000) / 1000; let tick = 0; // numbered, so that a phone never shows an older picture after a newer one
 setInterval(() => {
   if (phase !== 'sail') return; tick++;
-  for (const p of players.values()) { const b = p.seat && p.conn?.open && race.boats[p.seat.boat]; if (b && here(p)) sendFast(p.conn, { t: 'b', n: tick, rel: short(b.awa), side: b.side, heel: short(b.heel), front: short(b.front), level: b.level > .6, drive: short(b.drive), luff: short(b.luff), cleans: b.cleans, edge: b.edge > .3, crashes: b.crashes, caught: b.drive > .85 }); }
+  for (const p of players.values()) { const b = p.seat && p.conn?.open && race.boats[p.seat.boat]; if (b && here(p)) sendFast(p.conn, { t: 'b', n: tick, ...(p.seat.role === 'helm' && lookout(b)), rel: short(b.awa), side: b.side, heel: short(b.heel), front: short(b.front), level: b.level > .6, drive: short(b.drive), luff: short(b.luff), cleans: b.cleans, edge: b.edge > .3, crashes: b.crashes, caught: b.drive > .85 }); }
 }, 33);
 setInterval(() => { // tell every phone what to show
   for (const p of players.values()) {
@@ -252,14 +257,15 @@ function hud(t) {
       set(h.dist, race.clock < 0 ? lineTiming(b) : `${name} · ${dist} m`);
       const tag = view.tag(i); h.tag.hidden = !tag;
       if (tag) { h.tag.className = `tag next1${tag.seen ? '' : tag.side > 0 ? ' right' : ' left'}${g.finish ? ' gold' : ''}`; h.tag.style.left = tag.seen ? `${clamp(tag.x, .17, .54) * 100}%` : ''; h.tag.style.top = tag.seen ? `${clamp(tag.y, .31, .34) * 100}%` : '';
-        set(h.tagN, tag.seen ? name : tag.side > 0 ? `${name} ▶` : `◀ ${name}`); set(h.tagD, `${dist} m${!g.start && race.past(g, b.x, b.z) > 2 ? ` · ${L('go around', 'außen herum')}` : ''}`); }
+        const c = b.cue; h.tag.classList.toggle('now', c?.in === 0); // green: turn, and you are on the way to the gate
+        set(h.tagN, c ? (c.in ? L(`Turn in ${c.in}`, `Wende in ${c.in}`) : c.turn > 0 ? L('TURN NOW ▶', 'JETZT DREHEN ▶') : L('◀ TURN NOW', '◀ JETZT DREHEN')) : tag.seen ? name : tag.side > 0 ? `${name} ▶` : `◀ ${name}`); set(h.tagD, `${c ? `${name} · ` : ''}${dist} m${!g.start && race.past(g, b.x, b.z) > 2 ? ` · ${L('go around', 'außen herum')}` : ''}`); }
     }
     h.v = (h.v ?? b.v) + (b.v - (h.v ?? b.v)) * .15; set(h.kn, `${Math.round(race.knots({ ...b, v: h.v }))} kn`);
     h.w = (h.w ?? b.wind) + (b.wind - (h.w ?? b.wind)) * .06; set(h.wind, `${Math.round(race.windKnots({ wind: h.w }))} kn`); // the wind at this boat: more in a gust, less in dirty air
     const turn = race.turning ?? 0; h.swing.style.left = `${50 - race.shift / SWING * 50}%`; h.turn.className = `turn${turn ? ' on' : ''}`; set(h.turn, turn > 0 ? L('◀ turns left', '◀ dreht links') : turn < 0 ? L('turns right ▶', 'dreht rechts ▶') : L('Wind', 'Wind')); h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
     h.boom.setAttribute('transform', `rotate(${-b.boom * b.swing * DEG} 50 42)`);
     h.gust.hidden = !b.inGust; h.boost[0].style.setProperty('--lift', `${Math.min(1, b.foil / race.kind.fly) * 100}%`); h.boost[0].className = b.edge > .3 ? 'edge' : ''; h.boost[1].className = b.level > .6 ? 'on' : ''; h.boost[2].className = b.front > .05 && b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
-    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : flash[i] > t && hi !== 'shake' ? praise[i] : hi === 'shake' && b.smashed ? why[i] ?? HINTS.shake : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'giveway', 'around', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
+    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : flash[i] > t && hi !== 'shake' ? praise[i] : hi === 'shake' && b.smashed ? why[i] ?? HINTS.shake : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'giveway', 'around', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && !b.cue && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
     h.say.hidden = !big; set(h.text, big); if (big) h.after.hidden = true; h.say.classList.toggle('calm', !!b.finish || (flash[i] > t && big === praise[i] && !sour[i]) || big === HINTS.zigzag);
     h.bar.hidden = !b.capsized; h.bar.style.setProperty('--p', `${clamp(b.righting) * 100}%`);
     set(h.trim, ['flap', 'ok', 'level', 'shadow'].includes(hi) ? HINTS[hi] : L('Sail power', 'Segelkraft'));
