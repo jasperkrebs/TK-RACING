@@ -12,6 +12,7 @@ import { makeCourse } from './course.js';
 import { makeAir, makeBowWave, makeSpray, makeTrails, makeWind } from './effects.js';
 
 THREE.ColorManagement.enabled = false;
+const GLANCE = .66; // radians: how far the view turns towards the next gate
 // Where each boat's picture is, as shares of the screen: [left, top, width, height]. In a race four boats and more get two rows:
 // a wide picture shows much more of what lies beside the boat than a tall, narrow one.
 export const rowsOf = (n, race = true) => (race && n > 3 ? [Math.ceil(n / 2), Math.floor(n / 2)] : [n]);
@@ -102,6 +103,7 @@ export function makeView(canvas) {
       world.wind.step(dt, seen, .6 + race.cfg.wind / 14, Math.atan2(Math.cos(race.windHeading), Math.sin(race.windHeading)));
       if (world.great) world.great.scale.set(34, 46 + Math.sin(t * .5) * 1.5, 34);
     },
+    glance: true, // the view turns towards the next gate; false: always straight ahead
     onSlam: null, // (boat, strength 0..1): the bows hit the water
     slam(i, k) {
       const s = world.look[i]; if (!s.ready) return; // nothing drawn yet
@@ -124,13 +126,17 @@ export function makeView(canvas) {
       if (size.x !== w || size.y !== h || Math.abs(renderer.getPixelRatio() - ratio) > .001) { renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); }
       renderer.setScissorTest(true);
       world.look.forEach((s, i) => {
-        const b = s.see, n = world.race.boats.length, [left, top, wide1, tall] = cell(i, n, !wide), x = Math.round(w * left), vw = Math.round(w * (left + wide1)) - x, y = Math.round(h * (1 - top - tall)), vh = Math.round(h * (1 - top)) - y, cam = cams[i], sn = Math.sin(s.h), cs = Math.cos(s.h);
+        const b = s.see, n = world.race.boats.length, [left, top, wide1, tall] = cell(i, n, !wide), x = Math.round(w * left), vw = Math.round(w * (left + wide1)) - x, y = Math.round(h * (1 - top - tall)), vh = Math.round(h * (1 - top)) - y, cam = cams[i];
         renderer.setViewport(x, y, vw, vh); renderer.setScissor(x, y, vw, vh);
         cam.aspect = vw / vh; cam.fov = THREE.MathUtils.clamp(58 * Math.pow(.6 / cam.aspect, .35), 56, 78) + (wide ? 0 : Math.min(16, Math.max(0, s.speed - 5) * 1.05) + s.rush * 7); cam.updateProjectionMatrix(); // faster looks faster
-        const back = wide ? 58 : 23 + s.back, jolt = wide ? 0 : s.shake * Math.sin(world.race.t * 38) * .22;
+        // you cannot turn your head in a game, so the view does it: when the next gate is beside the picture, it looks that way, as far as the boat stays in the middle
+        { const q = world.race.gates[b.gate], to = q ? Math.atan2(b.x - q.x, b.z - q.z) - s.h : 0, a = wide || b.capsized || !this.glance ? 0 : Math.atan2(Math.sin(to), Math.cos(to)), far = Math.abs(a), half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect) * .6;
+          const most = far > (q?.start ? 2 : 2.9) ? 0 : GLANCE, now = world.race.t, want = Math.sign(a) * Math.min(most, Math.max(0, far - half));
+          s.glance = (s.glance ?? 0) + (want - (s.glance ?? 0)) * (1 - Math.exp(-Math.max(0, Math.min(.1, now - (s.glanced ?? now))) * 1.8)); s.glanced = now; }
+        const yaw = s.h + (wide ? 0 : s.glance), sn = Math.sin(yaw), cs = Math.cos(yaw), back = wide ? 58 : 23 + s.back, jolt = wide ? 0 : s.shake * Math.sin(world.race.t * 38) * .22;
         cam.position.set(b.x + sn * back, 0, b.z + cs * back);
         cam.position.y = Math.max(s.eye * .6 + 8 + b.foil * 1.6, waves.height(cam.position.x, cam.position.z, world.race.t) + 3) + jolt;
-        cam.lookAt(look.set(b.x - Math.sin(s.h - s.lead) * 14, s.eye * .5 + (wide ? 5.5 : 4.6) + jolt * .5, b.z - Math.cos(s.h - s.lead) * 14)); if (!wide) cam.rotateZ(-s.lead * .19); cam.updateMatrixWorld();
+        cam.lookAt(look.set(b.x - Math.sin(yaw - s.lead) * 14, s.eye * .5 + (wide ? 5.5 : 4.6) + jolt * .5, b.z - Math.cos(yaw - s.lead) * 14)); if (!wide) cam.rotateZ(-s.lead * .19); cam.updateMatrixWorld();
         // a rival between the camera and your boat would block the view: leave it out here
         world.look.forEach(({ see: o }, j) => { const dx = o.x - cam.position.x, dz = o.z - cam.position.z, depth = -dx * sn - dz * cs;
           world.bows[j].mesh.visible = world.boats[j].root.visible = wide || j === i || depth < -8 || depth > 19 || Math.abs(dx * cs - dz * sn) > 13; });

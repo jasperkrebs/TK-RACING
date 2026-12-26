@@ -23,6 +23,8 @@ let course = 0, weather = null, spin = null; // the course of this race, where t
 const nextTheme = themeDraw(), lobbyTheme = themeDraw(); let theme = 'japan';   // every race is somewhere else; nobody gets to choose where
 let metres = DISTANCE.usual; try { metres = num(parseFloat(localStorage.getItem('tk-metres')), DISTANCE.min, DISTANCE.max, metres); } catch { /* storage blocked */ }
 let kind = 'nacra17'; try { kind = boatClass(localStorage.getItem('tk-boat')).id; } catch { /* storage blocked */ } // the class everyone sails
+try { view.glance = localStorage.getItem('tk-view') !== 'ahead'; } catch { /* storage blocked */ }
+function switchView() { view.glance = !view.glance; try { localStorage.setItem('tk-view', view.glance ? 'gate' : 'ahead'); } catch { /* storage blocked */ } paint(); }
 const spreadText = () => L(`Distance between gates: about ${metres} m`, `Abstand der Tore: etwa ${metres} m`);
 
 // ---------- people and seats
@@ -120,7 +122,7 @@ addEventListener('keydown', (e) => {
   if (e.target.id === 'spread') return; // the arrows move the slider
   if (e.key.startsWith('Arrow') || (e.key === ' ' && phase === 'sail')) e.preventDefault();
   if (!e.repeat) { down.add(e.key.toLowerCase()); const k = players.get(KEYS); if (e.key === ' ' && k) k.input.shakes++; if (e.key === 'e' && k) k.input.front = !k.input.front;
-    if (e.key === 'm') sound.mute(); if (e.key === 'f') fullscreen(); if (e.key === 'Escape' && phase === 'sail') go('lobby'); }
+    if (e.key === 'm') sound.mute(); if (e.key === 'f') fullscreen(); if (e.key === 'v' && !e.repeat) switchView(); if (e.key === 'Escape' && phase === 'sail') go('lobby'); }
 });
 addEventListener('keyup', (e) => down.delete(e.key.toLowerCase())); addEventListener('blur', () => down.clear());
 function readKeys(dt) {
@@ -388,7 +390,8 @@ function paint() {
       <div class="acts"><button type="button" class="go" data-act="start">${L('Start the match', 'Los geht’s')}</button>
       <div class="count"><button type="button" data-teams="-1" aria-label="${L('Fewer boats', 'Weniger Boote')}" ${teams === 1 ? 'disabled' : ''}>−</button><b>${teams} ${teams === 1 ? L('boat', 'Boot') : L('boats', 'Boote')}</b><button type="button" data-teams="1" aria-label="${L('More boats', 'Mehr Boote')}" ${teams === MAX ? 'disabled' : ''}>+</button></div><button type="button" data-act="shuffle">${L('Shuffle teams', 'Teams mischen')}</button>
       <label class="spread"><span>${spreadText()}</span><input type="range" id="spread" min="${DISTANCE.min}" max="${DISTANCE.max}" step="${DISTANCE.step}" value="${metres}"></label>
-      <button type="button" data-act="keys">${players.has(KEYS) ? L('Remove keyboard', 'Tastatur entfernen') : L('Add keyboard player', 'Tastatur mitspielen')}</button><small>F ${L('full screen', 'Vollbild')} · M ${L('sound', 'Ton')}</small></div>`;
+      <button type="button" data-act="view">${view.glance ? L('View: turns to the gate', 'Blick: dreht sich zum Tor') : L('View: straight ahead', 'Blick: geradeaus')}</button>
+      <button type="button" data-act="keys">${players.has(KEYS) ? L('Remove keyboard', 'Tastatur entfernen') : L('Add keyboard player', 'Tastatur mitspielen')}</button><small>F ${L('full screen', 'Vollbild')} · M ${L('sound', 'Ton')} · V ${L('view', 'Blick')}</small></div>`;
     if (focused) $('spread').focus();
   } else if (phase === 'intro') {
     const s = seated(), k = s.filter((p) => p.ready || p.id === KEYS).length;
@@ -413,7 +416,7 @@ document.addEventListener('click', (e) => {
   if (act === 'spin') return startSpin();
   if (plus) { autoTeams = false; setTeams(teams + +plus.dataset.teams); paint(); }
   else if (gone) drop(gone.dataset.drop);
-  else if (act === 'start') startMatch(); else if (act === 'shuffle') shuffle(); else if (act === 'lobby' || act === 'sail') go(act); else if (act === 'next') next();
+  else if (act === 'view') switchView(); else if (act === 'start') startMatch(); else if (act === 'shuffle') shuffle(); else if (act === 'lobby' || act === 'sail') go(act); else if (act === 'next') next();
   else if (act === 'keys') { if (players.has(KEYS)) players.delete(KEYS); else players.set(KEYS, { id: KEYS, name: L('Keyboard', 'Tastatur'), last: 0, input: freshInput(), seat: null });
     fitTeams(); const k = players.get(KEYS); if (k) k.seat ??= freeSeat(); paint(); }
   else if (h) { const i = +h.dataset.help; help[i] = help[i] === 'sailor' ? 'relaxed' : 'sailor'; paint(); }

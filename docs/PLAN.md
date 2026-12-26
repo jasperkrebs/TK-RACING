@@ -176,9 +176,10 @@ The displays show realistic knots (`knots` in `boats.js`, `kn` in `courses.js`),
 
 ## Looking around
 
-Nobody can turn their head in the game, so three things help, without a control:
+Nobody can turn their head in the game, so four things help, without a control:
 
-- The compass at the top of each picture (`drawStrip` in `host.js`): all around the boat laid out flat, with the gates, the other boats, the wind and the wedge that is too close to it. The view itself always looks straight ahead; it once turned to the gate, but that makes going straight confusing.
+- The compass at the top of each picture (`drawStrip` in `host.js`): all around the boat laid out flat, with the gates, the other boats, the wind and the wedge that is too close to it.
+- The view turns towards the next gate when it lies beside the picture (`GLANCE` in `world.js`). A family tester liked this a lot; for those it confuses, a button in the lobby and the V key switch it off.
 - From four boats up the pictures stand in two rows (`rowsOf` in `world.js`), which makes each of them much wider.
 - The helm's phone shows what lies around the boat, bow up, with the red wedge that is too close to the wind. It stays level while the phone is turned.
 
