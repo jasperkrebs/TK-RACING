@@ -29,7 +29,7 @@ export function makeOcean(style, shared, waves, opts = {}) {
   const paint = { uBox: { value: new THREE.Vector4() }, uStart: { value: new THREE.Vector4() }, uGate: { value: new THREE.Vector4() }, uGateInfo: { value: new THREE.Vector2() },
     uPaint: { value: ['#cf3f2a', '#e0a030', '#4d9a68'].map(rgb) } };
   const mat = new THREE.ShaderMaterial({
-    defines: { MODE: style.mode, BOATS: boats.length, ...(opts.gusts && { GUSTS: 1 }) },
+    defines: { MODE: style.mode, BOATS: boats.length, HULL: (opts.hull ?? 2.1).toFixed(2), ...(opts.gusts && { GUSTS: 1 }) },
     uniforms: { ...shared, uWaves: waves.uniform, uTotal: waves.total, uBoats: { value: boats }, uRings: { value: rings }, uWakeLen: { value: opts.wake ?? 75 }, uGusts: { value: gusts }, ...paint,
       uC: { value: style.sea4.map(rgb) }, uSky: { value: rgb(style.sky[1]) }, uCenter: { value: new THREE.Vector2() },
       uTravel: { value: new THREE.Vector2(Math.cos(TRAVEL), Math.sin(TRAVEL)) } },
@@ -42,9 +42,9 @@ export function makeOcean(style, shared, waves, opts = {}) {
       float wake(vec2 p){ float f=0.;
         for(int i=0;i<BOATS;i++){ vec4 b=uBoats[i]; vec2 d=p-b.xy; float c=cos(b.z),s=sin(b.z);
           vec2 l=vec2(c*d.x-s*d.y, s*d.x+c*d.y); float back=l.y+4.5; if(back<0.||back>uWakeLen) continue;
-          float hull=abs(abs(l.x)-2.1), fade=(1.-back/uWakeLen)*b.w;
+          float hull=abs(abs(l.x)-HULL), fade=(1.-back/uWakeLen)*b.w;
           f=max(f,(1.-smoothstep(.0,.55+back*.045,hull))*fade*1.25);
-          f=max(f,(1.-smoothstep(0.,.35+back*.03,abs(abs(l.x)-2.4-back*.3)))*fade*.8); }
+          f=max(f,(1.-smoothstep(0.,.35+back*.03,abs(abs(l.x)-HULL-.3-back*.3)))*fade*.8); }
         for(int i=0;i<BOATS;i++){ vec4 r=uRings[i]; if(r.w<=0.) continue; float l=length(p-r.xy), R=2.5+r.z*7.5-r.z*r.z*1.6, left=1.-r.z/1.7;
           f=max(f,(1.-smoothstep(.2,.9+r.z*1.1,abs(l-R)))*r.w*left*1.25); f=max(f,(1.-smoothstep(R*.4,R,l))*r.w*left*left*.75); }
         return f; }

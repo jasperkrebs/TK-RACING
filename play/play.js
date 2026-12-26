@@ -96,6 +96,12 @@ const HOW = {
   helm: L('You steer: turn the phone like a steering wheel. Turn wide and early to stay high on the foils, and pass gates in the air for a boost. Dark, streaky water is a gust: aim for it.', 'Du steuerst: Dreh das Handy wie ein Lenkrad. Fahr weite Kurven, dann bleibt ihr oben auf den Foils, und nimm Tore im Flug für extra Schub. Dunkles Wasser mit Streifen ist eine Böe: hindurch!'),
   sail: L('Sail: drag the boom to the angle where the power bar on the TV fills up. Weight: tilt the phone against the wind to keep the boat upright. An upright sail catches much more wind; the little boat turns green. Tilt past the marks and the crew hangs outside the boat, with much more leverage. The faster you go, the further in the sail belongs. Front sail: only with the wind from behind, and roll it in before you turn.', 'Segel: Zieh den Baum in den Winkel, bei dem der Kraftbalken im Fernseher voll wird. Gewicht: Kipp das Handy gegen den Wind und halte das Boot aufrecht. Ein aufrechtes Segel fängt viel mehr Wind; das kleine Boot wird grün. Über die Striche hinaus hängt die Crew im Trapez und hat viel mehr Hebel. Je schneller ihr seid, desto dichter muss das Segel. Vorsegel: nur bei Wind von hinten, und vor der Kurve einrollen.'),
 };
+// what does not fit the chosen boat is left out or said differently
+const how = (role, kind) => { let t = HOW[role];
+  if (kind === 'ac40') t = t.replace(/ (Front sail:|Vorsegel:) .*$/, '').replace('the crew hangs outside the boat, with much more leverage', 'the raised foil swings out to the side, with much more leverage').replace('hängt die Crew im Trapez und hat viel mehr Hebel', 'schwenkt der hochgeklappte Foil nach außen und hat viel mehr Hebel');
+  if (kind === 'imoca') t = t.replace('hängt die Crew im Trapez', 'lehnt sich die Crew weit hinaus');
+  if (kind === '49er') t = t.replace('to stay high on the foils, and pass gates in the air for a boost', 'to keep your speed, and pass gates at full speed for a boost').replace('dann bleibt ihr oben auf den Foils, und nimm Tore im Flug für extra Schub', 'dann bleibt ihr schnell, und nimm Tore in voller Fahrt für extra Schub');
+  return t; };
 $('wheel').firstElementChild.innerHTML = Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${i * 45})"><path d="M-4 0H4V-88H-4Z"/><rect x="-7" y="-98" width="14" height="30" rx="7"/></g>`).join('') + '<circle r="62" fill="none" stroke="currentColor" stroke-width="15"/><circle r="17"/><path d="M-6-62H6V-46H-6Z" fill="#cf3f2a"/>';
 $('wheel').style.fill = 'currentColor';
 
@@ -118,7 +124,8 @@ function render() {
     if (bad && buzzed !== s.hint) nudge(80, 'bad'); buzzed = bad ? s.hint : null;
     for (const h of all('.hint')) { h.textContent = mine && s.hint ? HINTS[s.hint] : ''; h.classList.toggle('bad', bad); }
     for (const h of all('.top')) h.textContent = `${t.name} · ${ROLES[seat.role]} · ${s.clock < 0 ? `${L('Start in', 'Start in')} ${Math.ceil(-s.clock)}` : ordinal(s.place)}`;
-    boat.brakes = s.hint === 'front';
+    boat.brakes = s.hint === 'front'; $('front').hidden = s.boat === 'ac40';
+    $('hull').setAttribute('d', !s.boat || s.boat === 'nacra17' ? 'M-34-6H-20V2Q-27 9-34 2ZM20-6H34V2Q27 9 20 2Z' : 'M-28-8H28Q22 9 0 9 -22 9-28-8Z'); // two hulls or one
     if (s.righting != null) out.front = false;
     return;
   }
@@ -127,7 +134,7 @@ function render() {
   $('team').textContent = t ? `${t.name}${s.mate ? ` · ${L('with', 'mit')} ${s.mate}` : ''}` : '';
   $('title').textContent = s.finish ? `${ordinal(s.finish)}!` : !t ? L('You are in!', 'Du bist dabei!') : s.phase === 'podium' ? `${s.points[seat.boat]} ${L('points', 'Punkte')}` : ROLES[seat.role];
   $('how').textContent = s.finish ? L('Finished! Watch the others.', 'Im Ziel! Schau den anderen zu.') : !t ? L('Waiting for a seat on a boat.', 'Warte auf einen Platz im Boot.') : s.phase === 'podium' ? L('Thanks for sailing!', 'Danke fürs Mitsegeln!')
-    : HOW[seat.role] + (mustSpin ? ` ${L('First, someone spins for wind and waves.', 'Erst dreht jemand für Wind und Wellen.')}` : s.phase === 'intro' ? ` ${L('Hold it comfortably, then tap Ready.', 'Halte es bequem und tippe dann auf Bereit.')}` : '');
+    : how(seat.role, s.boat) + (mustSpin ? ` ${L('First, someone spins for wind and waves.', 'Erst dreht jemand für Wind und Wellen.')}` : s.phase === 'intro' ? ` ${L('Hold it comfortably, then tap Ready.', 'Halte es bequem und tippe dann auf Bereit.')}` : '');
   const askReady = !!t && (s.phase === 'intro' || s.phase === 'results');
   mustSpin = s.phase === 'intro' && s.spin < 2; $('ready').disabled = mustSpin && s.spin === 1;
   $('ready').hidden = !askReady; $('ready').textContent = mustSpin ? (s.spin ? L('Spinning…', 'Dreht …') : L('Spin the wheels!', 'Räder drehen!')) : s.ready ? L('Waiting for the others…', 'Warte auf die anderen…') : s.phase === 'intro' ? L('Ready', 'Bereit') : L('Next race', 'Nächstes Rennen');

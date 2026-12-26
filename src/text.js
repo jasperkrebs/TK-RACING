@@ -15,6 +15,12 @@ export const TEAMS = [
 ];
 export const ROLES = { helm: L('Helm', 'Steuer'), sail: L('Sail', 'Segel') };
 export const THEME_TEXT = { japan: L('Japan', 'Japan'), hawaii: 'Hawaii', greece: 'Santorini', norway: L('Lofoten, Norway', 'Lofoten, Norwegen'), northsea: L('North Sea', 'Nordsee'), caribbean: L('Caribbean', 'Karibik') };
+export const BOAT_TEXT = {
+  ac40: ['AC40', L('America’s Cup. Flies early and very fast. No front sail.', 'America’s Cup. Fliegt früh und sehr schnell. Kein Vorsegel.')],
+  nacra17: ['Nacra 17', L('Olympic catamaran. Flies on foils, quick to react.', 'Olympia-Katamaran. Fliegt auf Foils, reagiert schnell.')],
+  '49er': ['49er', L('Olympic skiff. No foils: nimble, tippy, huge front sail.', 'Olympia-Skiff. Ohne Foils: wendig, kippelig, riesiges Vorsegel.')],
+  imoca: ['IMOCA', L('The Ocean Race. Heavy and steady, slow to turn, strong in waves.', 'The Ocean Race. Schwer und ruhig, dreht langsam, stark in Wellen.')],
+};
 export const COURSE_TEXT = {
   updown: [L('Up and down', 'Up and Down'), L('Straight into the wind and back again. 2 laps.', 'Gegen den Wind hinauf und wieder zurück. 2 Runden.')],
   triangle: [L('Triangle', 'Dreieck'), L('Three corners, three kinds of wind. 2 laps.', 'Drei Ecken, dreimal anderer Wind. 2 Runden.')],

@@ -1,7 +1,7 @@
 import { MOODS } from './styles.js';
 
 // The places a race can be set in. All share the woodblock look; each has its own colours, skyline (shape,
-// drawn in sky.js), racing boats (fleet.js), things in the air (effects.js) and islands, spectators and gates (scenery.js). The host draws one at random for every race.
+// drawn in sky.js), stripe colour on the boats (ACCENT in fleet.js), things in the air (effects.js) and islands, spectators and gates (scenery.js). The host draws one at random for every race.
 const mix = (a, b, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
 const PLACES = {
   japan: { shape: 0 },

@@ -29,9 +29,9 @@ export function makeSpray(style, shared, count = 420) {
 }
 
 // The bow wave: on both sides of each hull a sheet of water peels off, arcs over and breaks into foam.
-export function makeBowWave(style, shared, waves, waveGlsl) {
+export function makeBowWave(style, shared, waves, waveGlsl, hull = 2.1, single = false) {
   const A = 26, V = 9, pos = [], side = [], idx = [];
-  for (const hull of [-1, 1]) for (const out of [-1, 1]) for (let i = 0; i <= A; i++) for (let j = 0; j <= V; j++) {
+  for (const hull of [-1, 1]) for (const out of single ? [hull] : [-1, 1]) for (let i = 0; i <= A; i++) for (let j = 0; j <= V; j++) {
     const n = pos.length / 3; pos.push(hull, i / A, j / V); side.push(out);
     if (i < A && j < V) idx.push(n, n + 1, n + V + 1, n + 1, n + V + 2, n + V + 1);
   }
@@ -42,7 +42,7 @@ export function makeBowWave(style, shared, waves, waveGlsl) {
     vertexShader: `${waveGlsl} uniform vec2 uPower; uniform float uRun; attribute float side; varying vec3 vU; varying float vK; varying vec3 vW;
       void main(){ float a=position.y,v=position.z,k=position.x<0.?uPower.x:uPower.y; vK=k; vU=vec3(a,v,position.x*7.+side*3.);
       float beat=.82+.18*sin(a*11.-uRun*.9+side*1.7+position.x), e=pow(sin(3.14159*pow(a,.85)),1.1)*beat;
-      vec3 p=vec3(position.x*2.1+side*(.22+min(a*3.,1.)*.2+v*(.6+3.1*a)*k), e*k*2.3*sin(v*2.6)-.12, -4.7+a*(5.5+4.5*k)+v*k*.7);
+      vec3 p=vec3(position.x*${hull.toFixed(2)}+side*(.22+min(a*3.,1.)*.2+v*(.6+3.1*a)*k), e*k*2.3*sin(v*2.6)-.12, -4.7+a*(5.5+4.5*k)+v*k*.7);
       vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz+vec3(0.,waveOffset(w.xz).y,0.); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     fragmentShader: `${COMMON} uniform vec3 uBody,uMid,uColor; uniform float uRun; varying vec3 vU; varying float vK; varying vec3 vW;
       void main(){ if(vK<.04) discard; float a=vU.x,v=vU.y; vec2 q=vec2(a*8.-uRun*.55,v*3.2+vU.z); vec2 c=cells(q,uRun*.12);
@@ -82,7 +82,7 @@ export function makeWind(style, shared, travel, count = 14) {
 }
 
 // Two foam ribbons per boat that stay on the water where the boat really went.
-export function makeTrails(style, shared, waves, waveGlsl, boats = 3, points = 46, gap = 2) {
+export function makeTrails(style, shared, waves, waveGlsl, boats = 3, hull = 2.1, points = 46, gap = 2) {
   const strips = boats * 2, verts = strips * points * 2, pos = new Float32Array(verts * 3), age = new Float32Array(verts * 2), idx = [];
   for (let s = 0; s < strips; s++) for (let i = 0; i < points; i++) for (let k = 0; k < 2; k++) {
     const v = (s * points + i) * 2 + k; age[v * 2] = i / (points - 1); age[v * 2 + 1] = k;
@@ -109,7 +109,7 @@ export function makeTrails(style, shared, waves, waveGlsl, boats = 3, points = 4
       // the newest piece grows from nothing to one full gap; every point ages evenly with it, so the foam never jumps
       const part = Math.min(1, Math.hypot(now.x - h[0].x, now.z - h[0].z) / gap);
       for (let s = 0; s < 2; s++) for (let i = 0; i < points; i++) {
-        const old = i ? i - 1 + part : 0, p = i === 0 ? now : h[Math.min(i - 1, h.length - 1)], side = s ? 2.1 : -2.1, w = .4 + old * .038;
+        const old = i ? i - 1 + part : 0, p = i === 0 ? now : h[Math.min(i - 1, h.length - 1)], side = s ? hull : -hull, w = .4 + old * .038;
         for (let k = 0; k < 2; k++) { const o = side + (k ? w : -w), v = (((n * 2 + s) * points + i) * 2 + k) * 3;
           pos[v] = p.x + p.rx * o; pos[v + 1] = p.k; pos[v + 2] = p.z + p.rz * o; age[((n * 2 + s) * points + i) * 4 + k * 2] = Math.min(1, old / (points - 2)); }
       }
