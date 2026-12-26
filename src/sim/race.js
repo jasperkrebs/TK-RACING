@@ -62,10 +62,11 @@ export const apparent = (rel, wind, v) => Math.atan2(wind * Math.sin(rel), wind 
 const DEEP = [[0, 1], [135, 1], [150, 1.17], [165, 1.48], [180, 1.72]];
 export function deepGain(twa, deep = 0) { const d = Math.abs(twa) / DEG; for (let i = 1; i < DEEP.length; i++) if (d <= DEEP[i][0]) { const [a, x] = DEEP[i - 1], [b, y] = DEEP[i]; return 1 + (lerp(x, y, (d - a) / (b - a)) - 1) * deep; } return 1; }
 
+export const SHADOW = 75; // metres behind a sail until the wind has recovered
 // A gust is an uneven patch, not a circle: how far it reaches in a direction (radians, 0 = downwind). ocean.js draws the same outline.
 export const gustReach = (g, a) => g.r * (1 + .2 * Math.sin(2 * a + g.p[0]) + .17 * Math.sin(3 * a + g.p[1]) + .1 * Math.sin(5 * a + g.p[2]));
 // It rolls in, blows and dies away again. 0..1
-export const gustForce = (g) => Math.min(1, g.age / 4) * clamp((g.life - g.age) / 7);
+export const gustForce = (g) => clamp(g.age / 5) * clamp((g.life - g.age) / 7);
 
 export const emptyControls = () => ({
   helm: 'bot', sail: 'bot',        // 'human' or 'bot'
@@ -90,7 +91,7 @@ export class Race {
         return { ...g, x: pos[0], z: pos[1], heading: h, normal: [-Math.sin(h), -Math.cos(h)], side,
           posts: [-1, 1].map((s) => [pos[0] + side[0] * g.half * s, pos[1] + side[1] * g.half * s]) };
       });
-    this.gusts = Array.from({ length: cfg.gusts }, () => this.newGust(true));
+    this.phase = random() * 6.28; this.gusts = []; while (this.gusts.length < cfg.gusts) this.gusts.push(this.newGust(true));
     this.finished = 0; this.endAt = Infinity;
     this.boats = Array.from({ length: teams }, (_, i) => {
       const mid = i - (teams - 1) / 2, c = mid * Math.min(34, 100 / teams), g = this.gates[0], back = -62 - (i % 3) * 16, x = g.normal[0] * back + g.side[0] * c, z = g.normal[1] * back + g.side[1] * c, h = wrap(g.heading + PI);
@@ -107,11 +108,24 @@ export class Race {
   // Metres past the start line (minus = before it) and to the right of its middle.
   fromStart(b) { const g = this.gates[0]; return [b.x * g.normal[0] + b.z * g.normal[1], b.x * g.side[0] + b.z * g.side[1]]; }
 
+  // Most gusts come in over the windward edge and last for most of a leg, so a crew can see them coming and choose its side. For a minute
+  // or so one side of the course gets more of them, then the other. A new one is announced on the map (age < 0) before it blows.
   newGust(anywhere) {
-    const [u0, u1, c0, c1] = this.cfg.bounds, r = this.random, u = lerp(u0, u1 + 40, r());
-    const [x, z] = this.world(u, lerp(c0, c1, r()));
-    const life = 35 + r() * 40, big = Math.min(1.6, Math.max(1, this.cfg.spread ?? 1) ** .4);
-    return { x, z, r: (30 + r() * 36) * big, k: this.cfg.gust * (.75 + r() * .55), long: .8 + r() * .8, p: [r() * 6.28, r() * 6.28, r() * 6.28], life, age: anywhere ? r() * life * .7 : 0 };
+    const [u0, u1, c0, c1] = this.cfg.bounds, r = this.random, windward = !anywhere && r() > .4, others = this.gusts ?? [];
+    const rich = Math.sin(this.t * .045 + this.phase) > 0 ? 0 : .5; let x, z;
+    for (let i = 0; i < 6; i++) { // not on top of another one, if there is room
+      const c = r() < .72 ? rich + r() * .5 : .5 - rich + r() * .5; [x, z] = this.world(windward ? u1 + 20 + r() * 50 : lerp(u0, u1, r()), lerp(c0, c1, c));
+      if (others.every((g) => Math.hypot(g.x - x, g.z - z) > 110)) break;
+    }
+    const life = 60 + r() * 50, big = Math.min(1.6, Math.max(1, this.cfg.spread ?? 1) ** .4);
+    return { x, z, r: (40 + r() * 38) * big, k: this.cfg.gust * (.75 + r() * .55), long: .8 + r() * .8, p: [r() * 6.28, r() * 6.28, r() * 6.28], life, age: anywhere ? r() * life * .7 : -8 };
+  }
+
+  // Where a boat's dirty air goes: along the wind as that boat feels it. Upwind that is behind it to leeward. Downwind it runs ahead of a
+  // slow boat, so whoever comes from behind steals the wind; a foiler outruns it, so there the boat in front has the clean air.
+  dirty(o) {
+    const w = this.cfg.wind, v = o.v * this.kind.own, x = this.to[0] * w + Math.sin(o.h) * v, z = this.to[1] * w + Math.cos(o.h) * v, l = Math.hypot(x, z) || 1;
+    return [x / l, z / l];
   }
 
   // Wind strength at a boat: base, gusts, and the shadow of other boats' sails.
@@ -122,10 +136,10 @@ export class Race {
     let shadow = 1;
     if (me) for (const o of this.boats) {
       if (o === me || o.capsized || o.finish) continue;
-      const dx = x - o.x, dz = z - o.z, along = dx * this.to[0] + dz * this.to[1], cross = Math.abs(dx * this.to[1] - dz * this.to[0]);
-      if (along > 3 && along < 42 && cross < 4 + along * .1) shadow = Math.min(shadow, .68 + .32 * along / 42);
+      const [ax, az] = this.dirty(o), dx = x - o.x, dz = z - o.z, along = dx * ax + dz * az, cross = Math.abs(dx * az - dz * ax);
+      if (along > 2 && along < SHADOW) shadow = Math.min(shadow, 1 - .48 * (1 - along / SHADOW) * (1 - smooth(.5, 1, cross / (5 + along * .16))));
     }
-    if (me) { me.shadow = shadow < 1; me.gustK = 1 + k; }
+    if (me) { me.shadow = shadow < .94; me.gustK = 1 + k; }
     return this.cfg.wind * (1 + k) * shadow;
   }
 

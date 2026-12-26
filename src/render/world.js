@@ -9,7 +9,7 @@ import { makeSky } from './sky.js';
 import { makeBoat } from './boat.js';
 import { LOOKS } from './fleet.js';
 import { makeCourse } from './course.js';
-import { makeAir, makeBowWave, makeSpray, makeTrails, makeWind } from './effects.js';
+import { makeAir, makeBowWave, makeSpray, makeSqualls, makeTrails, makeWind } from './effects.js';
 
 THREE.ColorManagement.enabled = false;
 const MAX_PIXELS = 1920 * 1080 * 2;
@@ -41,11 +41,11 @@ export function makeView(canvas) {
       const bows = colors.map(() => makeBowWave(style, shared, waves, WAVES_GLSL, single ? .15 + body.wet * .25 : body.wet, single)), course = makeCourse(style, shared, race, waves.height);
       scene.add(makeSky(style, shared, true), ocean.mesh, trails.mesh, spray.mesh, wind.group, course.group, ...boats.map((b) => b.root), ...bows.map((b) => b.mesh));
       const air = makeAir(style, shared, [race.to[0] * race.cfg.wind * .5, race.to[1] * race.cfg.wind * .5]);
-      scene.add(air.mesh);
+      const squalls = makeSqualls(style, shared, race.gusts.length); scene.add(air.mesh, squalls.mesh);
       let great = null;
       if (race.cfg.greatWave) { great = makeGreatWave(style, shared); const [x, z] = race.world(race.cfg.bounds[1] + 130, race.cfg.bounds[2] * .5);
         great.position.set(x, -1.6, z); great.rotation.y = race.upHeading + .06; scene.add(great); }
-      world = { race, body, shared, scene, ocean, spray, wind, boats, trails, course, great, bows, air,
+      world = { race, body, shared, scene, ocean, spray, wind, boats, trails, course, great, bows, air, squalls,
         look: race.boats.map((b) => ({ h: b.h, y: 0, vy: 0, pitch: 0, vp: 0, fill: 0, vf: 0, acc: 0, back: 0, shake: 0, pulse: 0, air: 0, ring: 9, rush: 0, see: {} })) };
     },
     // part: how far we are between the last two steps of the race (0..1)
@@ -95,6 +95,7 @@ export function makeView(canvas) {
       });
       const seen = views.map((s) => s.see);
       world.trails.step(seen); spray.step(dt); world.course.step(t);
+      race.gusts.forEach((q, i) => world.squalls.at.setXYZW(i, q.x, q.z, q.r, gustForce(q) * Math.min(1, .3 + q.k))); world.squalls.at.needsUpdate = true;
       world.wind.step(dt, seen, .6 + race.cfg.wind / 14, Math.atan2(Math.cos(race.windHeading), Math.sin(race.windHeading)));
       if (world.great) world.great.scale.set(34, 46 + Math.sin(t * .5) * 1.5, 34);
     },

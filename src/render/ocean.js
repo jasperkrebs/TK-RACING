@@ -117,13 +117,16 @@ export function makeOcean(style, shared, waves, opts = {}) {
           float shade=0.; for(int i=0;i<BOATS;i++){ vec2 q=vW.xz-uBoats[i].xy; float b=-q.y+2.+(warp-.5)*3.; if(b>0.&&b<30.) shade=max(shade,aa((1.-b/30.)*3.4+.2-abs(q.x+b*.1+(warp-.5)*2.))); }
           col=mix(col,col*vec3(.5,.6,.78),shade*.75);
         }
-        col=mix(col,uC[0]*.62,gust*.78*(1.-sun*.35));
+        col=mix(col,uC[0]*.62,min(1.,gust*.95)*(1.-sun*.25));
         // cat's paws: fine ripples running across the wind
         float rp=abs(fract(along*1.1+noise(vP*vec2(.5,.5))*2.)-.5)*2.;
-        col=mix(col,uC[2],(1.-smoothstep(.1,.2+fwidth(along)*2.,rp))*gust*near*.8);
+        col=mix(col,uC[2],(1.-smoothstep(.1,.2+fwidth(along)*2.,rp))*gust*near*.9);
       #ifdef GUSTS
         // rushes: long white strokes racing downwind through the patch
-        float ru=noise(vec2(across*2.4,along*.075-uTime*1.5)); col=mix(col,uC[3],aa(ru-.79)*gust*(1.-smoothstep(160.,420.,d))*.85);
+        float ru=noise(vec2(across*2.1,along*.07-uTime*1.5)); col=mix(col,uC[3],aa(ru-.7)*gust*(1.-smoothstep(130.,330.,d))*.95);
+        // the same, broader, for patches far away; and a broken white edge where the gust begins
+        float rf=noise(vec2(across*.42,along*.03-uTime*.8)); col=mix(col,uC[3],aa(rf-.7)*gust*smoothstep(90.,240.,d)*(1.-smoothstep(700.,1300.,d))*.8);
+        float ed=(gust-.3)/max(.02,fwidth(gust)+.05); col=mix(col,uC[3],(1.-smoothstep(.5,1.3,abs(ed)))*step(.42,noise(vP*.16+uTime*.3))*.75);
       #endif
         col=mix(col,uInk,aa(foam+.075)*(1.-aa(foam))*near);
         vec3 fc=mix(uC[3],uC[2],aa(ce.x-.47)*aa(.16-foam)*near*.8);

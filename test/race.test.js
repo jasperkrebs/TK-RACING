@@ -297,3 +297,15 @@ test('a phone that updates itself fetches every file it uses', () => {
   const read = (f) => readFileSync(new URL(`../play/${f}`, import.meta.url), 'utf8'), list = read('play.js').match(/const FILES = \[(.*?)\]/)[1];
   for (const f of ['play.js', 'tilt.js', '../src/text.js', '../src/net/room.js', '../src/version.js']) { assert.ok(list.includes(`'${f}'`), f); for (const [, dep] of read(f).matchAll(/from '(.*?)'/g)) assert.ok(list.includes(dep.replace(/^\.\//, '')), dep); }
 });
+test('dirty air trails along the apparent wind: a 470 downwind blankets the boat ahead, a foiling AC40 the boat behind, upwind it goes to leeward', () => {
+  const pair = (boat, deg, v, ahead, across = 0) => { const r = new Race({ ...makeRace(0, 2, 0), gusts: 0, shift: 0, boat }, { travel, teams: 2 }), [a, b] = r.boats; a.h = b.h = r.windHeading - deg * DEG; a.v = b.v = v;
+    b.x = a.x - Math.sin(a.h) * ahead + Math.cos(a.h) * across; b.z = a.z - Math.cos(a.h) * ahead - Math.sin(a.h) * across; return [r.windAt(b.x, b.z, b) / r.cfg.wind, r.windAt(a.x, a.z, a) / r.cfg.wind]; };
+  const [front, back] = pair('470', 178, 13, 20); assert.ok(front < .75 && back === 1, `470 ${front} ${back}`);
+  const [d0, d1] = pair('ac40', 140, 21, 0); assert.ok(d0 === 1 && d1 === 1);
+  const r = new Race({ ...makeRace(0, 2, 0), gusts: 0, boat: 'ac40' }, { travel, teams: 2 }), o = r.boats[0]; o.h = r.windHeading - 140 * DEG; o.v = 21; const [x, z] = r.dirty(o);
+  assert.ok(x * -Math.sin(o.h) + z * -Math.cos(o.h) < -.5, 'behind the boat'); assert.ok(r.windAt(o.x + x * 20, o.z + z * 20, r.boats[1]) < r.cfg.wind * .75);
+  const u = new Race({ ...makeRace(0, 2, 0), gusts: 0, boat: 'nacra17' }, { travel, teams: 2 }), p = u.boats[0]; p.h = u.windHeading - 48 * DEG; p.v = 11; const [ux, uz] = u.dirty(p); assert.ok(ux * -Math.sin(p.h) + uz * -Math.cos(p.h) < -.5 && ux * u.to[0] + uz * u.to[1] > .5);
+});
+test('new gusts are announced before they blow and mostly come in from windward', () => {
+  const r = make(0, 2), g = Array.from({ length: 400 }, () => r.newGust(false)); assert.ok(g.every((q) => q.age < 0 && gustForce(q) === 0)); assert.ok(g.filter((q) => r.course(q.x, q.z)[0] > r.cfg.bounds[1]).length > 180);
+});

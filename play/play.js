@@ -95,7 +95,11 @@ for (const b of all('.slide')) {
 // The sail: drag the boom around the mast. Only the angle counts, on whichever side the wind holds it.
 let grab = null;
 const boat = { rel: 1.5, side: 1, swing: 1, heel: 0, front: 0, drive: 0, full: 0, luff: 0 };
-$('front').addEventListener('pointerdown', (e) => { e.preventDefault(); out.front = !out.front; nudge(30); });
+// Counts when the finger lifts on the button again, each finger on its own: a thumb that slides over from the weight does not touch it.
+let press = null;
+$('front').addEventListener('pointerdown', (e) => { e.preventDefault(); press = e.pointerId; });
+for (const n of ['pointerup', 'pointercancel']) $('front').addEventListener(n, (e) => { if (e.pointerId !== press) return; press = null; const [x, y] = from($('front'), e);
+  if (n === 'pointerup' && Math.abs(x) < $('front').offsetWidth / 2 && Math.abs(y) < $('front').offsetHeight / 2) { out.front = !out.front; nudge(30); } });
 const fingerAngle = (e) => { // 0 = straight back, 1 = square to the boat
   const [x, y] = from($('mast'), e);
   return Math.hypot(x, y) < 24 ? null : Math.min(1.3, Math.atan2(Math.abs(x), y) / (Math.PI / 2));
