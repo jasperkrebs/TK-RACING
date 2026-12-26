@@ -142,22 +142,3 @@ export function makeAir(style, shared, drift) {
   const mesh = new THREE.Points(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 5;
   return { mesh, scale };
 }
-
-// A grey squall cloud over every gust, with streaks of wind down to the water, so you see from far away where it blows.
-export function makeSqualls(style, shared, count) {
-  const g = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', at); g.instanceCount = count; // x, z, radius, force
-  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...shared },
-    vertexShader: `attribute vec4 at; varying vec2 vQ; varying vec3 vI; void main(){ vec2 e=at.xy-cameraPosition.xz; float d=length(e); vec2 s=vec2(-e.y,e.x)/max(1.,d);
-      vQ=position.xy; vI=vec3(at.w*smoothstep(70.,170.,d),d,floor(fract(at.z*7.31)*40.)); vec3 w=vec3(at.x,position.y*(62.+at.z*.35),at.y); w.xz+=s*position.x*at.z*1.35; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(vI.x<.01) gl_Position=vec4(2.,2.,2.,1.); }`,
-    fragmentShader: `${COMMON} uniform float uTime; varying vec2 vQ; varying vec3 vI;
-      void main(){ float m=-1., x=vQ.x*4.2, id=floor(vI.z+.5); for(int i=0;i<7;i++){ float k=float(i)-3., r=.62+.4*hash(vec2(k,id))-abs(k)*.09; vec2 c=vec2(k*1.05,3.2+.3*hash(vec2(id,k))); m=max(m,r-length(vec2(x,vQ.y*4.6)-c)); }
-        float base=vQ.y*4.6-2.95-.06*sin(x*3.+id); m=min(m,base); float body=aa(m), a=body*.86;
-        vec3 dark=mix(uInk,uFog,.42), c=mix(dark,mix(uInk,uFog,.68),aa(base-.42-.12*noise(vec2(x*1.5,id)))); c=mix(uInk,c,aa(m-.05));
-        // slanting strokes under the cloud, broken and moving
-        float u=vQ.x*13.+vQ.y*5., l=abs(fract(u)-.5), br=noise(vec2(floor(u)*3.7,vQ.y*7.+uTime*1.6)); float st=(1.-smoothstep(.09,.09+fwidth(u),l))*step(.5,br)*step(vQ.y,.66)*(1.-smoothstep(.62,.9,abs(vQ.x)));
-        a=max(a,st*(1.-body)*.5); if(a<.02) discard;
-        gl_FragColor=vec4(finish(c,vI.y*.8),a*vI.x); }` }));
-  mesh.frustumCulled = false; mesh.renderOrder = 1;
-  return { mesh, at };
-}
