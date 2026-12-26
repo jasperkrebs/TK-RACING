@@ -15,7 +15,10 @@ button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
 .place{display:inline-flex;align-items:center;gap:.5em;max-width:62%;background:var(--paper);padding:.2em .9em .2em .2em;border-radius:99px}
 .place b{flex:none;display:grid;place-items:center;height:2em;min-width:2em;padding:0 .3em;border-radius:99px;background:var(--team);color:var(--on)}
 .place span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dial{position:absolute;top:calc(1*var(--u));right:calc(1*var(--u));width:calc(8.2*var(--u));overflow:visible}
+.dial{position:absolute;top:calc(1*var(--u));right:calc(1*var(--u));width:calc(9.6*var(--u));overflow:visible}
+.wind{position:absolute;top:calc(11.3*var(--u));right:calc(1*var(--u));width:calc(9.6*var(--u));background:var(--paper);border-radius:.7em;padding:.15em .5em .55em;text-align:center;line-height:1.1}.wind b{display:block;font-size:1.35em;font-weight:800;font-variant-numeric:tabular-nums}
+.turn{display:block;font-style:normal;font-size:.72em;white-space:nowrap;border-radius:99px;margin:.1em -.3em .4em}.turn.on{background:var(--red);color:#fff;font-weight:800}
+.swing{position:relative;height:.42em;margin:0 .4em;border-radius:9px;background:linear-gradient(90deg,#0000 calc(50% - 1px),var(--ink) 0 calc(50% + 1px),#0000 0),#14243d33}.swing i{position:absolute;top:50%;width:.85em;height:.85em;margin:-.425em;border-radius:50%;background:var(--red);border:2px solid var(--ink)}
 .dial .rim{fill:var(--paper);stroke:var(--ink);stroke-width:3}.dial .nogo{fill:#cf3f2a44}.dial .arrow{fill:var(--red)}.dial .hull{fill:none;stroke:var(--ink);stroke-width:3}
 .dial .boom{stroke:var(--team);stroke-width:7;stroke-linecap:round}
 .map{position:absolute;right:0;bottom:calc(5.2*var(--u) + 1em);width:min(34vw/var(--n),24vh);aspect-ratio:1;background:#6d929b;border:3px solid var(--paper);outline:3px solid var(--ink);border-radius:50%}
@@ -30,7 +33,7 @@ button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
 .gauge{flex:0 0 100%;height:.65em;margin-top:.25em;border-radius:9px;background:#14243d2e;overflow:hidden}
 .gauge i{display:block;height:100%;border-radius:9px;transition:width .15s}
 #count{position:fixed;left:50%;bottom:7vw;transform:translateX(-50%);z-index:3;text-align:center;font-weight:800;white-space:nowrap}
-#count:not(.big){bottom:auto;top:calc(12.5*var(--u))}body.odd #count:not(.big){top:auto;bottom:7vw;left:calc(50% - 4vw/var(--n))}
+#count:not(.big){bottom:auto;top:calc(17.5*var(--u))}body.odd #count:not(.big){top:auto;bottom:7vw;left:calc(50% - 4vw/var(--n))}
 #count.hide{display:none}
 #count span{display:inline-block;background:var(--ink);color:var(--paper);padding:.3em 1em;border-radius:99px}
 #count.big{bottom:auto;top:4.6vw;font-size:7vw;line-height:1}#count.big span{background:var(--red);color:#fff;padding:.08em .5em}#count.go span{background:#3d7a5c}
