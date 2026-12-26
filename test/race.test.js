@@ -326,12 +326,3 @@ test('the speed display shows what such a boat really does', () => {
   for (const [boat, [lo, hi]] of Object.entries(top)) { let best = 0; for (const wind of [0, 2, 4]) for (const deg of [48, 90, 120, 145]) { const r = new Race({ ...makeRace(0, wind, 0), boat, gusts: 0, shift: 0, bounds: [-1e5, 1e5, -1e5, 1e5] }, { travel, teams: 1 }), b = r.boats[0], c = { ...emptyControls(), helm: 'human', sail: 'bot' };
     for (let k = 0; k < 1200; k++) { b.h = r.windHeading - deg * DEG; r.step(1 / 60, [c]); if (!b.capsized) best = Math.max(best, r.knots(b)); } } assert.ok(best > lo && best < hi, `${boat} ${best}`); }
 });
-test('the turn signal tells the truth: a helm who knows nothing else and turns on it gets through the gate', () => {
-  for (const boat of ['nacra17', '470', 'ac40', '49er', 'imoca']) for (const way of [1, -1]) {
-    const r = new Race({ ...makeRace(0, 1, 0), gusts: 0, shift: 0, boat }, { travel, teams: 1 }), b = r.boats[0], c = { ...emptyControls(), helm: 'human', sail: 'bot' }, g = r.gates[1];
-    r.clock = 1; b.gate = 1; [b.x, b.z] = r.world(20, 0); b.h = r.windHeading - way * 50 * DEG; b.v = 9; let said = false, soon = false;
-    for (let k = 0; k < 60 * 120 && b.gate === 1; k++) { if (b.cue && b.cue.in > 0) soon = true; if (b.cue?.in === 0 && !said) { said = true; assert.equal(b.cue.turn, -way, 'back towards the gate'); }
-      const to = said ? r.headingTo(b, g.x - g.normal[0] * 6, g.z - g.normal[1] * 6) : r.windHeading - way * 50 * DEG; c.steer = Math.max(-1, Math.min(1, -wrap(to - b.h) * 2.2)); r.step(1 / 60, [c]); }
-    assert.ok(soon && said, `${boat}: announced, then given`); assert.equal(b.gate, 2, `${boat} ${way}: through the gate`);
-  }
-});

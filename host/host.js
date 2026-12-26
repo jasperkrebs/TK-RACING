@@ -1,4 +1,4 @@
-import { makeView } from '../src/render/world.js';
+import { makeView, rowsOf } from '../src/render/world.js';
 import { Race, SHADOW, SWING, gustReach, gustForce, emptyControls, clamp, wrap } from '../src/sim/race.js';
 import { BOATS, boatClass } from '../src/sim/boats.js';
 import { COURSES, ROUNDS, DISTANCE, spreadFor, makeRace } from '../src/sim/courses.js';
@@ -95,7 +95,7 @@ function allReady() {
 // What the helm sees around the boat, bow up: [angle to the right, metres] of the next gate, the one after it and the others.
 function lookout(b) {
   const at = (q) => [short(-wrap(race.headingTo(b, q.x, q.z) - b.h)), Math.round(Math.hypot(q.x - b.x, q.z - b.z))], g = race.gates[b.gate], n = race.gates[b.gate + 1];
-  return { tw: short(b.rel), cue: b.cue ? [b.cue.in, b.cue.turn] : 0, g: g ? [...at(g), short(-wrap(g.heading - b.h)), g.start ? 0 : g.finish ? -1 : b.gate] : 0, a: n ? at(n) : 0, o: race.boats.filter((o) => o !== b && !o.finish).map((o) => [...at(o), o.i]) };
+  return { tw: short(b.rel), g: g ? [...at(g), short(-wrap(g.heading - b.h)), g.start ? 0 : g.finish ? -1 : b.gate] : 0, a: n ? at(n) : 0, o: race.boats.filter((o) => o !== b && !o.finish).map((o) => [...at(o), o.i]) };
 }
 // During a race the small boat on the phones moves with the real one: a short message, 30 times a second.
 const short = (v) => Math.round(v * 1000) / 1000; let tick = 0; // numbered, so that a phone never shows an older picture after a newer one
@@ -131,7 +131,7 @@ function readKeys(dt) {
 const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {});
 
 // ---------- game flow
-const newRace = () => { race = new Race({ ...makeRace(course, ...(weather ?? [2, 2]), spreadFor(metres)), theme, boat: kind }, { travel: view.travel, height: view.waves.height, teams }); view.load(race, TEAMS.slice(0, teams).map((t) => t.color)); document.body.style.setProperty('--n', teams); document.body.classList.toggle('odd', teams % 2 === 1); };
+const newRace = () => { race = new Race({ ...makeRace(course, ...(weather ?? [2, 2]), spreadFor(metres)), theme, boat: kind }, { travel: view.travel, height: view.waves.height, teams }); view.load(race, TEAMS.slice(0, teams).map((t) => t.color)); document.body.style.setProperty('--n', teams); const rows = rowsOf(teams); document.body.style.setProperty('--k', rows[0]); document.body.classList.toggle('rows', rows.length > 1); document.body.classList.toggle('odd', rows.length < 2 && teams % 2 === 1); };
 const plans = COURSES.map((_, i) => new Race({ ...makeRace(i, 0, 0), gusts: 0 }, { travel: view.travel, teams: 1 })); // for the little maps
 function demo() { theme = lobbyTheme(); course = Math.floor(Math.random() * COURSES.length); const k = 1 + Math.floor(Math.random() * 3); weather = [k, k]; newRace(); race.clock = -8; }
 function pickBoat(id) { if (phase !== 'lobby' || id === kind) return; kind = boatClass(id).id; try { localStorage.setItem('tk-boat', kind); } catch { /* storage blocked */ } newRace(); race.clock = -8; paint(); }
@@ -229,7 +229,8 @@ function onEvent(e) {
 view.onSlam = (i, k) => { if (phase === 'sail') sound.slam(k, i, teams); };
 let huds = [], last10 = 99; const flash = [], praise = [], sour = [], why = [];  const CRASH = L('The foils let go!', 'Foils abgerissen!');
 function buildHuds() {
-  $('huds').innerHTML = TEAMS.slice(0, teams).map((t, i) => `<div class="hud" style="--team:${t.color};--on:${t.on}">
+  $('huds').innerHTML = TEAMS.slice(0, teams).map((t, i) => `<div class="hud" style="--team:${t.color};--on:${t.on};--span:${6 / rowsOf(teams)[i < rowsOf(teams)[0] ? 0 : 1]}">
+    <canvas class="strip"></canvas>
     <div class="place"><b></b><span>${esc(crewNames(i))}</span></div>
     <div class="next"><span></span></div><div class="then"><span></span></div>
     <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><g><path class="arrow" d="M50 33 34 10 45 14 45 -8 55 -8 55 14 66 10Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="boom" d="M50 42V74"/></svg>
@@ -238,7 +239,7 @@ function buildHuds() {
     <div class="tag after"></div><div class="tag next1"><b></b><span></span></div><div class="boost"><span class="gust">${L('Gust!', 'Böe!')}</span><span>${race.kind.fly < .3 ? L('Planing', 'Gleiten') : L('Foils', 'Foils')}</span><span>${L('Level', 'Aufrecht')}</span><span${race.kind.front ? '' : ' hidden'}>${L('Front sail', 'Vorsegel')}</span></div>
     <div class="trim"><em style="font-style:normal"></em><b></b><div class="gauge"><i></i></div></div></div>`).join('');
   huds = [...$('huds').children].map((e) => { const q = (s) => e.querySelector(s);
-    return { place: q('.place b'), crew: q('.place span'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), wind: q('.wind b'), turn: q('.turn'), swing: q('.swing i'), nogo: q('.nogo'), boom: q('.boom'), then: q('.then'), thenT: q('.then span'), after: q('.after'), tag: q('.next1'), tagN: q('.next1 b'), tagD: q('.next1 span'), gust: q('.gust'), boost: [...e.querySelectorAll('.boost span:not(.gust)')], map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
+    return { place: q('.place b'), crew: q('.place span'), dist: q('.next span'), next: q('.next'), strip: q('.strip'), dial: q('.dial g'), wind: q('.wind b'), turn: q('.turn'), swing: q('.swing i'), nogo: q('.nogo'), boom: q('.boom'), then: q('.then'), thenT: q('.then span'), after: q('.after'), tag: q('.next1'), tagN: q('.next1 b'), tagD: q('.next1 span'), gust: q('.gust'), boost: [...e.querySelectorAll('.boost span:not(.gust)')], map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
 }
 const set = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 function hud(t) {
@@ -257,20 +258,19 @@ function hud(t) {
       set(h.dist, race.clock < 0 ? lineTiming(b) : `${name} · ${dist} m`);
       const tag = view.tag(i); h.tag.hidden = !tag;
       if (tag) { h.tag.className = `tag next1${tag.seen ? '' : tag.side > 0 ? ' right' : ' left'}${g.finish ? ' gold' : ''}`; h.tag.style.left = tag.seen ? `${clamp(tag.x, .17, .54) * 100}%` : ''; h.tag.style.top = tag.seen ? `${clamp(tag.y, .31, .34) * 100}%` : '';
-        const c = b.cue; h.tag.classList.toggle('now', c?.in === 0); // green: turn, and you are on the way to the gate
-        set(h.tagN, c ? (c.in ? L(`Turn in ${c.in}`, `Wende in ${c.in}`) : c.turn > 0 ? L('TURN NOW ▶', 'JETZT DREHEN ▶') : L('◀ TURN NOW', '◀ JETZT DREHEN')) : tag.seen ? name : tag.side > 0 ? `${name} ▶` : `◀ ${name}`); set(h.tagD, `${c ? `${name} · ` : ''}${dist} m${!g.start && race.past(g, b.x, b.z) > 2 ? ` · ${L('go around', 'außen herum')}` : ''}`); }
+        set(h.tagN, tag.seen ? name : tag.side > 0 ? `${name} ▶` : `◀ ${name}`); set(h.tagD, `${dist} m${!g.start && race.past(g, b.x, b.z) > 2 ? ` · ${L('go around', 'außen herum')}` : ''}`); }
     }
     h.v = (h.v ?? b.v) + (b.v - (h.v ?? b.v)) * .15; set(h.kn, `${Math.round(race.knots({ ...b, v: h.v }))} kn`);
     h.w = (h.w ?? b.wind) + (b.wind - (h.w ?? b.wind)) * .06; set(h.wind, `${Math.round(race.windKnots({ wind: h.w }))} kn`); // the wind at this boat: more in a gust, less in dirty air
     const turn = race.turning ?? 0; h.swing.style.left = `${50 - race.shift / SWING * 50}%`; h.turn.className = `turn${turn ? ' on' : ''}`; set(h.turn, turn > 0 ? L('◀ turns left', '◀ dreht links') : turn < 0 ? L('turns right ▶', 'dreht rechts ▶') : L('Wind', 'Wind')); h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
     h.boom.setAttribute('transform', `rotate(${-b.boom * b.swing * DEG} 50 42)`);
     h.gust.hidden = !b.inGust; h.boost[0].style.setProperty('--lift', `${Math.min(1, b.foil / race.kind.fly) * 100}%`); h.boost[0].className = b.edge > .3 ? 'edge' : ''; h.boost[1].className = b.level > .6 ? 'on' : ''; h.boost[2].className = b.front > .05 && b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
-    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : flash[i] > t && hi !== 'shake' ? praise[i] : hi === 'shake' && b.smashed ? why[i] ?? HINTS.shake : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'giveway', 'around', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && !b.cue && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
+    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : flash[i] > t && hi !== 'shake' ? praise[i] : hi === 'shake' && b.smashed ? why[i] ?? HINTS.shake : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'giveway', 'around', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
     h.say.hidden = !big; set(h.text, big); if (big) h.after.hidden = true; h.say.classList.toggle('calm', !!b.finish || (flash[i] > t && big === praise[i] && !sour[i]) || big === HINTS.zigzag);
     h.bar.hidden = !b.capsized; h.bar.style.setProperty('--p', `${clamp(b.righting) * 100}%`);
     set(h.trim, ['flap', 'ok', 'level', 'shadow'].includes(hi) ? HINTS[hi] : L('Sail power', 'Segelkraft'));
   });
-  if (t - (hud.map ?? 0) > 30) { hud.map = t; huds.forEach((h, i) => drawRadar(h, race, i)); }
+  if (t - (hud.map ?? 0) > 30) { hud.map = t; huds.forEach((h, i) => { drawStrip(h.strip, race, i); drawRadar(h, race, i); }); }
   const c = $('count'), left = Math.ceil(-race.clock), pre = race.clock < 0;
   document.body.classList.toggle('pre', pre);
   if (pre) {
@@ -299,6 +299,20 @@ function drawMap(cv, r) {
   x.fillStyle = '#86adb5'; x.fillRect(...P(u1, c0), (c1 - c0) * k, (u1 - u0) * k);
   x.strokeStyle = '#14243d'; x.lineWidth = w * .025; for (const g of r.gates) { x.beginPath(); for (const p of g.posts) x.lineTo(...P(...r.course(...p))); x.stroke(); }
   x.strokeStyle = '#cf3f2a'; x.lineWidth = w * .014; x.setLineDash([w * .03, w * .025]); x.beginPath(); r.gates.forEach((g, i) => x[i ? 'lineTo' : 'moveTo'](...P(g.u, g.c + (i % 2 ? 7 : -7)))); x.stroke();
+}
+// The compass at the top of each picture: all around the boat laid out flat. The bow is in the middle, abeam a quarter to either side, astern at the ends.
+// It says where things are, never when to turn. Red: too close to the wind.
+function drawStrip(cv, r, me) {
+  const w = Math.round(cv.clientWidth * 2), h = Math.round(cv.clientHeight * 2), b = view.see(me); if (!w || !h || b.x === undefined) return; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const x = cv.getContext('2d'), at = (a) => (.5 - wrap(a) / (2 * Math.PI)) * w, to = (q) => at(r.headingTo(b, q.x, q.z) - b.h), g = r.gates[b.gate], n = r.gates[b.gate + 1], mid = h * .5, wind = at(r.windHeading - b.h), no = 42 / 360 * w;
+  x.fillStyle = '#efe5c9'; x.fillRect(0, 0, w, h); x.fillStyle = '#cf3f2a44'; for (const k of [-w, 0, w]) x.fillRect(wind - no + k, 0, no * 2, h);
+  x.fillStyle = '#14243d'; for (let i = 1; i < 8; i++) { const l = i % 2 ? .22 : .42; x.fillRect(i / 8 * w - h * .02, h * (1 - l), h * .04, h * l); }
+  const arrow = (px, s, colour, down) => { x.beginPath(); x.moveTo(px - s, down ? 0 : h); x.lineTo(px + s, down ? 0 : h); x.lineTo(px, down ? s * 1.3 : h - s * 1.3); x.closePath(); x.fillStyle = colour; x.fill(); };
+  arrow(wind, h * .3, '#cf3f2a', true); arrow(w / 2, h * .36, '#14243d', false);
+  const dot = (px, s, colour, text) => { px = clamp(px, s, w - s); x.beginPath(); x.arc(px, mid, s, 0, 7); x.fillStyle = colour; x.fill(); x.strokeStyle = text ? '#fffaf0' : '#14243d'; x.lineWidth = h * .05; x.stroke();
+    if (text) { x.fillStyle = '#fff'; x.font = `800 ${s * 1.45}px "Shippori Mincho B1",Georgia,serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, px, mid + s * .06); } };
+  for (const o of r.boats) if (o.i !== me && !o.finish) { const q = view.see(o.i); if (q.x !== undefined) dot(to(q), h * .14, TEAMS[o.i].color); }
+  const name = (q, i) => (q.finish ? '⚑' : q.start ? 'S' : String(i)); if (n) dot(to(n), h * .27, '#d9743f', name(n, b.gate + 1)); if (g) dot(to(g), h * .42, '#cf3f2a', name(g, b.gate));
 }
 // The round map in a race. It never turns: the top gate is at the top, the bottom gate at the bottom, so the wind comes from above.
 // It shows your boat and the next gate, as close as the two allow, with some water around them for the gusts.

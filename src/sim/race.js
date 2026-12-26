@@ -186,7 +186,6 @@ export class Race {
     for (const b of this.boats) this.sail(b, controls[b.i], dt);
     this.bump(dt);
     this.rank();
-    for (const b of this.boats) b.cue = this.cue(b);
     const n = this.boats.filter((b) => b.finish).length;
     const all = this.boats.length, long = Math.max(1, this.cfg.spread ?? 1);
     if (n >= 2 && n >= all - 1 && this.endAt === Infinity) this.endAt = this.clock + 60 * long;
@@ -449,18 +448,6 @@ export class Race {
     return this.around(last, b.x, b.z, ...near, b) ?? (along > 0 ? this.around(g, b.x, b.z, ...near, b) : null) ?? near;
   }
   // The same as points for the map: from the boat to the middle of the next gate, and on from there to the one after it.
-  // When to turn for the next gate. Not where to sail: only that from here (0), or in so many seconds, the straight way to the gate can be sailed.
-  // Turning earlier, for a gust or a wind shift, stays up to the crew. turn: 1 right, -1 left. null while there is nothing to say.
-  cue(b) {
-    const g = this.gates[b.gate]; if (!g || g.start || this.clock < 0 || b.capsized || b.off || b.early || b.v < 2 || this.past(g, b.x, b.z) > 0) return null;
-    const vx = -Math.sin(b.h) * b.v, vz = -Math.cos(b.h) * b.v, on = b.cue?.in === 0, low = (on ? 41 : 45) * DEG, high = (this.kind.deep ? 180 : on ? 160 : 155) * DEG;
-    const direct = this.headingTo(b, g.x, g.z), turn = wrap(direct - b.h); if (Math.hypot(g.x - b.x, g.z - b.z) < 25 || Math.abs(turn) < (on ? 14 : 28) * DEG) return null;
-    const clear = (ahead) => { const off = Math.abs(wrap(this.windHeading - this.headingTo({ x: b.x + vx * ahead, z: b.z + vz * ahead }, g.x, g.z))); return off >= low && off <= high; }, way = turn > 0 ? -1 : 1;
-    if (on && clear(0)) return { in: 0, turn: way };
-    for (let t = 0; t <= 5; t += .5) if (clear(t + LEAD)) return { in: Math.ceil(t), turn: way }; // a turn takes room, so say it that much earlier
-    return null;
-  }
-
   track(b) {
     const g = this.gates[b.gate], n = this.gates[b.gate + 1], last = this.gates[b.gate - 1]; if (!g) return { now: [], then: [] };
     const now = [[b.x, b.z]], front = [g.x - g.normal[0] * 14, g.z - g.normal[1] * 14], wrong = this.past(g, b.x, b.z) > 0, goal = wrong ? front : [g.x, g.z];

@@ -81,7 +81,7 @@ function straighten() {
   else for (const k of ['inset', 'left', 'top', 'width', 'height', 'transform']) s[k] = '';
 }
 addEventListener('resize', straighten); screen.orientation?.addEventListener?.('change', straighten);
-const show = (name) => { if (name !== 'helm') { cued = false; document.body.classList.remove('turn'); } if (document.body.dataset.screen !== name) { document.body.dataset.screen = name; straighten(); } };
+const show = (name) => { if (document.body.dataset.screen !== name) { document.body.dataset.screen = name; straighten(); } };
 // where a finger is, seen from the middle of something on the (possibly turned) display
 function from(el, e) { const m = el.getBoundingClientRect(), x = e.clientX - m.x - m.width / 2, y = e.clientY - m.y - m.height / 2, c = Math.cos(turned * Math.PI / 180), s = Math.sin(turned * Math.PI / 180); return [x * c - y * s, x * s + y * c]; }
 // Sliders: the knob goes where the finger is, from one end to the other in one move. The weight stays there, the rudder springs back.
@@ -128,7 +128,7 @@ $('shake').addEventListener('pointerdown', () => { tilt.shakes++; });
 for (const n of ['touchmove', 'gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(n, (e) => { if (['helm', 'sail', 'shake'].includes(document.body.dataset.screen)) e.preventDefault(); }, { passive: false });
 
 const HOW = {
-  helm: L('You steer: turn the phone like a steering wheel. Turn wide and early to stay high on the foils, and pass gates in the air for a boost. Dark, streaky water is a gust: aim for it. The phone shows where the next gate is. It turns green when you can reach the gate directly: turn at the latest then.', 'Du steuerst: Dreh das Handy wie ein Lenkrad. Fahr weite Kurven, dann bleibt ihr oben auf den Foils, und nimm Tore im Flug für extra Schub. Dunkles Wasser mit Streifen ist eine Böe: hindurch! Das Handy zeigt, wo das nächste Tor liegt. Wird es grün, erreicht ihr das Tor direkt: spätestens dann drehen.'),
+  helm: L('You steer: turn the phone like a steering wheel. Turn wide and early to stay high on the foils, and pass gates in the air for a boost. Dark, streaky water is a gust: aim for it. The phone shows where the next gate is. In the red wedge you would sail too close to the wind.', 'Du steuerst: Dreh das Handy wie ein Lenkrad. Fahr weite Kurven, dann bleibt ihr oben auf den Foils, und nimm Tore im Flug für extra Schub. Dunkles Wasser mit Streifen ist eine Böe: hindurch! Das Handy zeigt, wo das nächste Tor liegt. Im roten Keil wärt ihr zu hart am Wind.'),
   sail: L('Sail: drag the boom to the angle where the power bar on the TV fills up. Weight: tilt the phone against the wind to keep the boat upright. An upright sail catches much more wind; the little boat turns green. Tilt past the marks and the crew hangs outside the boat, with much more leverage. The faster you go, the further in the sail belongs. Front sail: only with the wind from behind, and roll it in before you turn.', 'Segel: Zieh den Baum in den Winkel, bei dem der Kraftbalken im Fernseher voll wird. Gewicht: Kipp das Handy gegen den Wind und halte das Boot aufrecht. Ein aufrechtes Segel fängt viel mehr Wind; das kleine Boot wird grün. Über die Striche hinaus hängt die Crew im Trapez und hat viel mehr Hebel. Je schneller ihr seid, desto dichter muss das Segel. Vorsegel: nur bei Wind von hinten, und vor der Kurve einrollen.'),
 };
 // what does not fit the chosen boat is left out or said differently
@@ -138,7 +138,7 @@ const how = (role, kind) => { let t = HOW[role];
   if (kind === '49er' || kind === '470') t = t.replace('to stay high on the foils, and pass gates in the air for a boost', 'to keep your speed, and pass gates at full speed for a boost').replace('dann bleibt ihr oben auf den Foils, und nimm Tore im Flug für extra Schub', 'dann bleibt ihr schnell, und nimm Tore in voller Fahrt für extra Schub');
   return t; };
 // The helm's lookout: what lies around the boat, bow up. Left on the phone is left of the boat, and it stays level while the phone turns.
-let see = null, cued = false;
+let see = null;
 function drawLook() {
   const cv = $('look'), size = Math.round(Math.min(cv.clientWidth, cv.clientHeight) * 2); if (!see || !size) return; if (cv.width !== size) cv.width = cv.height = size;
   const x = cv.getContext('2d'), R = size / 2, u = size / 200, w = touch ? 0 : wheelAngle() ?? 0; see.level = (see.level ?? 0) + (w - (see.level ?? 0)) * .3;
@@ -150,16 +150,14 @@ function drawLook() {
   x.save(); x.rotate(-see.tw); x.beginPath(); for (const [p, q] of [[0, -72], [-9, -86], [-3.5, -84], [-3.5, -96], [3.5, -96], [3.5, -84], [9, -86]]) x.lineTo(p * u, q * u); x.closePath(); x.fillStyle = '#fffaf0'; x.fill(); x.strokeStyle = '#14243d'; x.lineWidth = 2 * u; x.stroke(); x.restore();
   for (const o of see.o) if (o[1] < 400) dot(o, 5, TEAMS[o[2]].color);
   if (see.a) dot(see.a, 5, '#e07a4a');
-  if (see.g) { const [a, d, facing, k] = see.g, [px, py] = at(a, d), colour = see.cue && !see.cue[0] ? '#2f7d55' : k < 0 ? '#e0a030' : '#cf3f2a';
+  if (see.g) { const [a, d, facing, k] = see.g, [px, py] = at(a, d), colour = k < 0 ? '#e0a030' : '#cf3f2a';
     x.beginPath(); x.moveTo(0, 0); x.lineTo(px, py); x.setLineDash([5 * u, 6 * u]); x.strokeStyle = colour; x.lineWidth = 3.5 * u; x.stroke(); x.setLineDash([]);
     x.save(); x.translate(px, py); x.rotate(facing); for (const [c, l] of [['#14243d', 11], [colour, 7]]) { x.beginPath(); x.moveTo(-13 * u, 0); x.lineTo(13 * u, 0); x.strokeStyle = c; x.lineWidth = l * u; x.stroke(); } x.beginPath(); x.moveTo(0, -11 * u); x.lineTo(7 * u, 2 * u); x.lineTo(-7 * u, 2 * u); x.closePath(); x.fillStyle = '#fffaf0'; x.fill(); x.restore(); }
   x.beginPath(); x.moveTo(0, -17 * u); x.quadraticCurveTo(11 * u, 0, 6 * u, 13 * u); x.lineTo(-6 * u, 13 * u); x.quadraticCurveTo(-11 * u, 0, 0, -17 * u); x.fillStyle = TEAMS[state?.seat?.boat ?? 0].color; x.fill(); x.strokeStyle = '#14243d'; x.lineWidth = 3 * u; x.stroke();
 }
 function tellHelm(d) {
-  see = { ...d, level: see?.level }; const c = d.cue, now = !!c && !c[0], name = !d.g ? '' : d.g[3] < 0 ? L('Finish', 'Ziel') : d.g[3] ? `${L('Gate', 'Tor')} ${d.g[3]}` : L('Start', 'Start');
-  const big = c ? (c[0] ? L(`Turn in ${c[0]}`, `Wende in ${c[0]}`) : c[1] > 0 ? L('TURN NOW ▶', 'JETZT DREHEN ▶') : L('◀ TURN NOW', '◀ JETZT DREHEN')) : name, small = d.g ? `${c ? `${name} · ` : ''}${Math.round(d.g[1] / 5) * 5} m` : '';
+  see = { ...d, level: see?.level }; const big = !d.g ? '' : d.g[3] < 0 ? L('Finish', 'Ziel') : d.g[3] ? `${L('Gate', 'Tor')} ${d.g[3]}` : L('Start', 'Start'), small = d.g ? `${Math.round(d.g[1] / 5) * 5} m` : '';
   const [b, s] = $('cue').children; if (b.textContent !== big) b.textContent = big; if (s.textContent !== small) s.textContent = small;
-  if (now !== cued) { cued = now; document.body.classList.toggle('turn', now); if (now) nudge([70, 50, 70]); }
 }
 
 let lastSeat = '', buzzed = null, caught = false, cleans = null, crashes = null, edge = false;
@@ -167,7 +165,7 @@ function live(d) { // the boat right now, 30 times a second
   if (document.body.dataset.screen === 'sail') { if (d.caught && !caught) nudge(35); caught = d.caught || (caught && d.drive > .7); }
   if (d.cleans > (cleans ?? d.cleans)) nudge(60); cleans = d.cleans;
   if (d.crashes > (crashes ?? d.crashes)) nudge(200, 'bad'); else if (d.edge && !edge) nudge([25, 40, 25], 'bad'); crashes = d.crashes; edge = d.edge; // the foils hiss: ease off
-  if (d.o) tellHelm(d); else if (cued) { cued = false; document.body.classList.remove('turn'); }
+  if (d.o) tellHelm(d);
   Object.assign(boat, { rel: d.rel, side: d.side, heel: d.heel, level: d.level, front: d.front, drive: Math.max(0, Math.min(1, d.drive)), luff: Math.min(1, d.luff) });
 }
 function render() {
