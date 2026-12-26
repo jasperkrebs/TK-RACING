@@ -51,6 +51,12 @@ export function makeOcean(style, shared, waves, opts = {}) {
         return f; }
 
     #ifdef GUSTS
+      // short crescents lying across the wind, bulging downwind; s: how large, d: how far away
+      float ripples(vec2 q,float s,float d){ float r=0.; q/=vec2(s,s*mix(1.,2.6,smoothstep(20.,160.,d))); q.x+=noise(q*.35)*1.2;
+        for(int i=0;i<2;i++){ float k=float(i); vec2 p=vec2(q.x/2.6+k*.5,(q.y-uTime*(1.5+k*.5)/s)/1.25+k*.37); p.x+=.5*mod(floor(p.y),2.); vec2 c=floor(p), f=fract(p)-.5; float h=hash(c+k*17.);
+          f.x+=(h-.5)*.25; float x=f.x/(.32+.16*h), y=f.y+(h-.5)*.4+x*x*.16, wd=mix(.095,.24,smoothstep(30.,170.,d))*(1.-x*x), fw=fwidth(p.y)*.8+.01;
+          r=max(r,step(abs(x),1.)*step(.12,h)*(1.-smoothstep(wd-fw,wd+fw,abs(y)))*clamp(wd*1.6/fw,0.,1.)); }
+        return r; }
       uniform vec4 uBox,uGate,uStart; uniform vec2 uGateInfo; uniform vec3 uPaint[3];
       // broadcast graphics painted on the sea: start box, lines, course edge
       vec3 painted(vec3 col,vec2 p,float d){
@@ -117,13 +123,14 @@ export function makeOcean(style, shared, waves, opts = {}) {
           float shade=0.; for(int i=0;i<BOATS;i++){ vec2 q=vW.xz-uBoats[i].xy; float b=-q.y+2.+(warp-.5)*3.; if(b>0.&&b<30.) shade=max(shade,aa((1.-b/30.)*3.4+.2-abs(q.x+b*.1+(warp-.5)*2.))); }
           col=mix(col,col*vec3(.5,.6,.78),shade*.75);
         }
-        col=mix(col,uC[0]*.62,gust*.78*(1.-sun*.35));
-        // cat's paws: fine ripples running across the wind
-        float rp=abs(fract(along*1.1+noise(vP*vec2(.5,.5))*2.)-.5)*2.;
-        col=mix(col,uC[2],(1.-smoothstep(.1,.2+fwidth(along)*2.,rp))*gust*near*.8);
+        col=mix(col,uC[0]*.62,min(1.,gust*.95)*(1.-sun*.25));
       #ifdef GUSTS
-        // rushes: long white strokes racing downwind through the patch
-        float ru=noise(vec2(across*2.4,along*.075-uTime*1.5)); col=mix(col,uC[3],aa(ru-.79)*gust*(1.-smoothstep(160.,420.,d))*.85);
+        // cat's paws: a gust ruffles the water into many short white ripples that run downwind. They are drawn larger the further
+        // away they are, so a patch stands out right up to the horizon.
+        if(gust>.02){ float lv=max(0.,log2(d/24.)), l0=floor(lv), on2=smoothstep(.3,.7,lv-l0); vec2 rq=vec2(across,along); // stretched too, because one looks at them from a low angle
+          float rip=mix(ripples(rq,exp2(l0),d),ripples(rq,exp2(l0+1.),d),on2);
+          col=mix(col,uC[3],rip*smoothstep(.12,.5,gust)*.95);
+          float ed=(gust-.2)/max(.02,fwidth(gust)+.04); col=mix(col,uC[3],(1.-smoothstep(.5,1.3,abs(ed)))*step(.45,noise(vP*.16+uTime*.3))*.7); } // a broken white edge
       #endif
         col=mix(col,uInk,aa(foam+.075)*(1.-aa(foam))*near);
         vec3 fc=mix(uC[3],uC[2],aa(ce.x-.47)*aa(.16-foam)*near*.8);

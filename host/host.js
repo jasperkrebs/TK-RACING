@@ -1,5 +1,5 @@
 import { makeView } from '../src/render/world.js';
-import { Race, gustReach, gustForce, emptyControls, clamp, wrap } from '../src/sim/race.js';
+import { Race, SHADOW, gustReach, gustForce, emptyControls, clamp, wrap } from '../src/sim/race.js';
 import { BOATS, boatClass } from '../src/sim/boats.js';
 import { COURSES, ROUNDS, DISTANCE, spreadFor, makeRace } from '../src/sim/courses.js';
 import { Spin, drawWheels, wheelsHtml, fieldAt, fingerAt } from './wheel.js';
@@ -295,28 +295,34 @@ function drawRadar(ui, r, me) {
   if (cv.width !== size) cv.width = cv.height = size;
   const x = cv.getContext('2d'), m = size * clamp(Math.pow(230 / cv.clientWidth, .75), .85, 1.6), R = size / 2, g = r.gates[b.gate], n = r.gates[b.gate + 1], from = r.gates[b.gate - 1], sn = Math.sin(b.h), cs = Math.cos(b.h);
   // m sizes the symbols: on a small map they take up a larger share, so that they stay readable
-  // one scale for a whole leg, so that you see the gate come closer; wide enough to show the gate after it too, unless that is very far off
-  const to = (q) => Math.hypot(b.x - q.x, b.z - q.z), leg = g ? Math.max(to(g), from ? Math.hypot(from.x - g.x, from.z - g.z) : 0) : 0, far = g ? Math.max(130, leg * 1.2, n ? Math.min(to(n) * 1.12, leg * 1.7) : 0) : 260; ui.range = ui.range ? ui.range + (far - ui.range) * .08 : far;
-  const k = R / ui.range, P = (px, pz) => { const dx = px - b.x, dz = pz - b.z; return [R + (dx * cs - dz * sn) * k, R + (dx * sn + dz * cs) * k]; };
+  // close enough to read the gusts, and shifted so that most of the map lies towards the next gate and to windward, where the gusts come from
+  const to = (q) => Math.hypot(b.x - q.x, b.z - q.z), d = g ? to(g) : 200, far = clamp(d * .95, 160, 290), ease = (a, v) => a + (v - a) * .05; ui.range = ui.range ? ease(ui.range, far) : far;
+  const lead = [0, 1].map((i) => ((g ? (i ? g.z - b.z : g.x - b.x) / Math.max(40, d) : 0) + r.up[i]) * .22), mid = ui.mid = (ui.mid ?? lead).map((v, i) => ease(v, lead[i]));
+  const k = R / ui.range, P = (px, pz) => { const dx = px - b.x - mid[0] * ui.range, dz = pz - b.z - mid[1] * ui.range; return [R + (dx * cs - dz * sn) * k, R + (dx * sn + dz * cs) * k]; }, [bx, by] = P(b.x, b.z);
   const shape = (pts, fill) => { x.beginPath(); for (const p of pts) x.lineTo(...P(...p)); x.closePath(); x.fillStyle = fill; x.fill(); };
   const gate = (q, colour, lw) => { let [p, o] = q.posts.map((v) => P(...v)); const mx = (p[0] + o[0]) / 2, my = (p[1] + o[1]) / 2, half = Math.hypot(p[0] - o[0], p[1] - o[1]) / 2, grow = Math.max(1, m * .034 / half);
     [p, o] = [p, o].map(([a, c]) => [mx + (a - mx) * grow, my + (c - my) * grow]);
     for (const [c, l] of [['#14243d', lw + m * .01], [colour, lw]]) { x.strokeStyle = c; x.lineWidth = l; x.beginPath(); x.moveTo(...p); x.lineTo(...o); x.stroke(); } };
   // a small arrowhead in the opening: this way through
   const enter = (q, colour) => { const [px, py] = P(q.x, q.z), nx = q.normal[0] * cs - q.normal[1] * sn, ny = q.normal[0] * sn + q.normal[1] * cs, s = m * .03; if (Math.hypot(px - R, py - R) > R * .95) return; x.beginPath(); for (const [f, c] of [[1.5, 0], [-.7, 1], [-.7, -1]]) x.lineTo(px + (nx * f - ny * c) * s, py + (ny * f + nx * c) * s); x.closePath(); x.fillStyle = colour; x.fill(); x.strokeStyle = '#fffaf0'; x.lineWidth = m * .007; x.stroke(); };
-  // the number stands beside its gate, on the far side from your boat; a gate beyond the map is a small pointer at the rim
-  const label = (q, i, colour, s) => { let [px, py] = P(q.x, q.z); const d = Math.hypot(px - R, py - R) || 1, ux = (px - R) / d, uy = (py - R) / d, edge = R - m * .02;
-    if (d > edge) { x.beginPath(); for (const [f, c] of [[0, 0], [-.05, .032], [-.05, -.032]]) x.lineTo(R + ux * (edge + f * m) - uy * c * m, R + uy * (edge + f * m) + ux * c * m); x.closePath(); x.fillStyle = colour; x.fill(); }
-    const at = d > edge - s * 1.6 ? Math.min(d, edge) - s * 1.5 : d + s * 1.15; px = R + ux * at; py = R + uy * at;
+  // the number stands beside its gate, on the far side from your boat; a gate beyond the map is an arrow at the rim
+  const label = (q, i, colour, s) => { let [px, py] = P(q.x, q.z); const d = Math.hypot(px - bx, py - by) || 1, ux = (px - bx) / d, uy = (py - by) / d, w = (bx - R) * ux + (by - R) * uy, edge = -w + Math.sqrt(Math.max(0, w * w + (R - m * .02) ** 2 - (bx - R) ** 2 - (by - R) ** 2)); // edge: how far the rim is that way
+    if (d > edge) { const big = s / m * 1.9; x.beginPath(); for (const [f, c] of [[0, 0], [-big, big * .72], [-big * .72, 0], [-big, -big * .72]]) x.lineTo(bx + ux * (edge + f * m) - uy * c * m, by + uy * (edge + f * m) + ux * c * m); x.closePath(); x.fillStyle = colour; x.fill(); x.strokeStyle = '#fffaf0'; x.lineWidth = m * .008; x.stroke(); }
+    const at = d > edge ? edge - s * 2.9 : d > edge - s * 1.6 ? d - s * 1.5 : d + s * 1.15; px = bx + ux * at; py = by + uy * at;
     x.font = `800 ${s * 1.5}px "Shippori Mincho B1",Georgia,serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; const text = q.start ? L('Start', 'Start') : q.finish ? L('Finish', 'Ziel') : i;
     x.strokeStyle = '#fffaf0'; x.lineWidth = s * .5; x.strokeText(text, px, py); x.fillStyle = colour; x.fillText(text, px, py); };
   x.setLineDash([]); x.lineCap = 'round'; x.fillStyle = '#6d929b'; x.fillRect(0, 0, size, size);
   const [u0, u1, c0, c1] = r.cfg.bounds; shape([[u0, c0], [u0, c1], [u1, c1], [u1, c0]].map((p) => r.world(...p)), '#b5d0cf');
   if (r.clock < 0) { const s = r.gates[0], at = (a, c) => [s.normal[0] * a + s.side[0] * c, s.normal[1] * a + s.side[1] * c].map((v, i) => v + (i ? s.z : s.x)); shape([at(0, -90), at(0, 90), at(-120, 90), at(-120, -90)], '#7fb48c'); }
-  const down = Math.atan2(r.to[1], r.to[0]); // gusts, in the shape they have on the water; the darker, the stronger
-  for (const q of r.gusts) { if (Math.hypot(q.x - b.x, q.z - b.z) - q.r * 1.8 > ui.range) continue;
-    for (const part of [1, .62]) { x.beginPath(); for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * Math.PI, l = gustReach(q, a) * part * .92, u = Math.cos(a) * l * q.long, v = Math.sin(a) * l; x.lineTo(...P(q.x + Math.cos(down) * u - Math.sin(down) * v, q.z + Math.sin(down) * u + Math.cos(down) * v)); }
-      x.closePath(); x.globalAlpha = gustForce(q) * Math.min(.6, q.k * .75); x.fillStyle = '#1f5688'; x.fill(); } } x.globalAlpha = 1;
+  const down = Math.atan2(r.to[1], r.to[0]); // gusts, in the shape they have on the water; the darker, the stronger. A dashed outline: about to blow there
+  for (const q of r.gusts) { if (Math.hypot(q.x - b.x, q.z - b.z) - q.r * 1.8 > ui.range * 1.5) continue;
+    const force = gustForce(q), ring = (part) => { x.beginPath(); for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * Math.PI, l = gustReach(q, a) * part * .92, u = Math.cos(a) * l * q.long, v = Math.sin(a) * l; x.lineTo(...P(q.x + Math.cos(down) * u - Math.sin(down) * v, q.z + Math.sin(down) * u + Math.cos(down) * v)); } x.closePath(); };
+    for (const part of [1, .62]) { ring(part); x.globalAlpha = force * Math.min(.75, q.k * .95); x.fillStyle = '#17497a'; x.fill(); }
+    if (q.age < 5) { ring(1); x.globalAlpha = .9; x.setLineDash([m * .02, m * .018]); x.strokeStyle = '#17497a'; x.lineWidth = m * .01; x.stroke(); x.setLineDash([]); }
+    // a chevron: this way it drifts
+    const [px, py] = P(q.x, q.z), nx = r.to[0] * cs - r.to[1] * sn, ny = r.to[0] * sn + r.to[1] * cs, z = m * .026; x.globalAlpha = q.age < 5 ? .9 : force; x.beginPath(); for (const [f, c] of [[-.6, 1.2], [.6, 0], [-.6, -1.2]]) x.lineTo(px + (nx * f - ny * c) * z, py + (ny * f + nx * c) * z); x.strokeStyle = q.age < 5 ? '#17497a' : '#fffaf0'; x.lineWidth = m * .012; x.stroke(); }
+  // the dirty air behind every sail: stay out of the others', put yours on them
+  x.globalAlpha = .55; for (const o of r.boats) { if (o.capsized || o.finish) continue; const q = o.i === me ? b : view.see(o.i); if (q.x === undefined) continue; const [ax, az] = r.dirty(o), p = (l, c) => [q.x + ax * l - az * c, q.z + az * l + ax * c]; shape([p(0, 2.5), p(SHADOW * .8, 12), p(SHADOW * .8, -12), p(0, -2.5)], '#f3dfb0'); } x.globalAlpha = 1;
   r.gates.forEach((q, i) => { if (i > b.gate + 1 && !(g && q.x === g.x && q.z === g.z) && !(q.x === n.x && q.z === n.z)) { x.beginPath(); x.arc(...P(q.x, q.z), m * .01, 0, 7); x.fillStyle = '#5f7c84'; x.fill(); } });
   if (g) {
     const way = r.track({ ...r.boats[me], x: b.x, z: b.z }), line = (pts) => { x.beginPath(); pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](...P(...p))); x.stroke(); };
@@ -326,7 +332,7 @@ function drawRadar(ui, r, me) {
     gate(g, g.finish ? '#e0a030' : '#cf3f2a', m * .018); enter(g, g.finish ? '#e0a030' : '#cf3f2a'); label(g, b.gate, g.finish ? '#9a6a10' : '#cf3f2a', m * .046);
   }
   for (const o of r.boats) if (o.i !== me) { const q = view.see(o.i); x.beginPath(); x.arc(...P(q.x, q.z), m * .016, 0, 7); x.fillStyle = TEAMS[o.i].color; x.fill(); x.strokeStyle = '#efe5c9'; x.lineWidth = m * .006; x.stroke(); }
-  const s = m * .03; x.beginPath(); x.moveTo(R, R - s * 1.5); x.quadraticCurveTo(R + s * 1.1, R, R + s * .6, R + s); x.lineTo(R - s * .6, R + s); x.quadraticCurveTo(R - s * 1.1, R, R, R - s * 1.5); // your boat, always in the middle
+  const s = m * .03; x.beginPath(); x.moveTo(bx, by - s * 1.5); x.quadraticCurveTo(bx + s * 1.1, by, bx + s * .6, by + s); x.lineTo(bx - s * .6, by + s); x.quadraticCurveTo(bx - s * 1.1, by, bx, by - s * 1.5); // your boat, always in view
   x.fillStyle = TEAMS[me].color; x.fill(); // smaller than life on the water, so that the course stays readable
   x.strokeStyle = '#efe5c9'; x.lineWidth = m * .009; x.stroke();
 }
