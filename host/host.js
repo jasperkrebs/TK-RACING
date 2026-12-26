@@ -1,10 +1,11 @@
 import { makeView } from '../src/render/world.js';
 import { Race, emptyControls, clamp, wrap } from '../src/sim/race.js';
+import { BOATS, boatClass } from '../src/sim/boats.js';
 import { COURSES, ROUNDS, SPREAD, legLength, makeRace } from '../src/sim/courses.js';
 import { Spin, drawWheels, wheelsHtml } from './wheel.js';
 import { themeDraw } from '../src/render/themes.js';
 import { hostRoom } from '../src/net/room.js';
-import { L, esc, TEAMS, ROLES, COURSE_TEXT, THEME_TEXT, WIND_TEXT, SEA_TEXT, HINTS, time, ordinal } from '../src/text.js';
+import { L, esc, TEAMS, ROLES, BOAT_TEXT, COURSE_TEXT, THEME_TEXT, WIND_TEXT, SEA_TEXT, HINTS, time, ordinal } from '../src/text.js';
 import { sound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,6 +20,7 @@ let course = 0, weather = null, spin = null; // the course of this race, where t
 
 const nextTheme = themeDraw(), lobbyTheme = themeDraw(); let theme = 'japan';   // every race is somewhere else; nobody gets to choose where
 let spread = 1; try { spread = num(parseFloat(localStorage.getItem('tk-spread')), SPREAD.min, SPREAD.max, 1); } catch { /* storage blocked */ }
+let kind = 'nacra17'; try { kind = boatClass(localStorage.getItem('tk-boat')).id; } catch { /* storage blocked */ } // the class everyone sails
 let arrow = true; try { arrow = localStorage.getItem('tk-arrow') !== '0'; } catch { /* storage blocked */ } // the red arrow above the boats
 view.arrow = arrow;
 function setArrow(on) { arrow = view.arrow = on; try { localStorage.setItem('tk-arrow', on ? '1' : '0'); } catch { /* storage blocked */ } paint(); }
@@ -102,7 +104,7 @@ setInterval(() => { // tell every phone what to show
   for (const p of players.values()) {
     if (!p.conn?.open) continue;
     const b = p.seat && phase === 'sail' ? race.boats[p.seat.boat] : null;
-    p.conn.send({ t: 's', phase, seat: p.seat, mate: matePlayer(p)?.name ?? null, ready: !!p.ready, round, spin: weather ? 2 : spin ? 1 : 0,
+    p.conn.send({ t: 's', boat: kind, phase, seat: p.seat, mate: matePlayer(p)?.name ?? null, ready: !!p.ready, round, spin: weather ? 2 : spin ? 1 : 0,
       points, ...(b && { hint: hint(b), righting: b.capsized ? b.righting : null, rel: b.awa, side: b.side, front: b.front, level: b.level > .6, drive: b.drive, clock: race.clock, place: b.place, finish: b.finish, heel: b.heel }) });
   }
 }, 120);
@@ -126,9 +128,10 @@ function readKeys(dt) {
 const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {});
 
 // ---------- game flow
-const newRace = () => { race = new Race({ ...makeRace(course, ...(weather ?? [2, 2]), spread), theme }, { travel: view.travel, height: view.waves.height, teams }); view.load(race, TEAMS.slice(0, teams).map((t) => t.color)); document.body.style.setProperty('--n', teams); };
+const newRace = () => { race = new Race({ ...makeRace(course, ...(weather ?? [2, 2]), spread), theme, boat: kind }, { travel: view.travel, height: view.waves.height, teams }); view.load(race, TEAMS.slice(0, teams).map((t) => t.color)); document.body.style.setProperty('--n', teams); };
 const plans = COURSES.map((_, i) => new Race({ ...makeRace(i, 0, 0), gusts: 0 }, { travel: view.travel, teams: 1 })); // for the little maps
 function demo() { theme = lobbyTheme(); course = Math.floor(Math.random() * COURSES.length); const k = 1 + Math.floor(Math.random() * 3); weather = [k, k]; newRace(); race.clock = -8; }
+function pickBoat(id) { if (phase !== 'lobby' || id === kind) return; kind = boatClass(id).id; try { localStorage.setItem('tk-boat', kind); } catch { /* storage blocked */ } newRace(); race.clock = -8; paint(); }
 function pickCourse(i) { if (phase !== 'intro' || i === course) return; course = i; for (const p of players.values()) p.ready = false; newRace(); paint(); }
 function startSpin() {
   if (phase !== 'intro' || spin) return;
@@ -187,7 +190,7 @@ function hint(b) {
 function onEvent(e) {
   if (e.type === 'capsize') view.splash(e.boat);
   if (phase !== 'sail') return;
-  if (e.type === 'gust') sound.whoosh(1.4, 1); if (e.flying || e.type === 'clean') { flash[e.boat] = performance.now() + 1500; praise[e.boat] = e.type === 'clean' ? L('Clean turn! Boost', 'Saubere Kurve! Schub') : L('Flying gate! Boost', 'Tor im Flug! Schub'); }
+  if (e.type === 'gust') sound.whoosh(1.4, 1); if (e.flying || e.type === 'clean') { flash[e.boat] = performance.now() + 1500; praise[e.boat] = e.type === 'clean' ? L('Clean turn! Boost', 'Saubere Kurve! Schub') : race.kind.fly < .3 ? L('Full speed gate! Boost', 'Tor in voller Fahrt! Schub') : L('Flying gate! Boost', 'Tor im Flug! Schub'); }
   if (e.type === 'clean') sound.clean();
   if (e.type === 'crash') { flash[e.boat] = performance.now() + 1500; praise[e.boat] = CRASH; view.slam(e.boat, 1); }
   if (e.type === 'smash') { sound.smash(); view.slam(e.boat, 1); view.slam(e.other, 1); }
@@ -206,7 +209,7 @@ function buildHuds() {
     <div class="next"><span></span></div><div class="then"><span></span></div>
     <svg class="dial" viewBox="0 0 100 100"><circle class="rim" cx="50" cy="50" r="47"/><path class="nogo" d="M50 50 21 13A47 47 0 0 1 79 13Z"/><g><path class="arrow" d="M50 27 39 11 47 13 47 -3 53 -3 53 13 61 11Z"/></g><path class="hull" d="M50 28Q63 50 58 76L42 76Q37 50 50 28Z"/><path class="boom" d="M50 42V74"/></svg>
     <canvas class="map"></canvas><p class="say"><span></span><i></i></p>
-    <div class="tag after"></div><div class="tag next1"><b></b><span></span></div><div class="boost"><span class="gust">${L('Gust!', 'Böe!')}</span><span>${L('Foils', 'Foils')}</span><span>${L('Level', 'Aufrecht')}</span><span>${L('Front sail', 'Vorsegel')}</span></div>
+    <div class="tag after"></div><div class="tag next1"><b></b><span></span></div><div class="boost"><span class="gust">${L('Gust!', 'Böe!')}</span><span>${race.kind.fly < .3 ? L('Planing', 'Gleiten') : L('Foils', 'Foils')}</span><span>${L('Level', 'Aufrecht')}</span><span${race.kind.front ? '' : ' hidden'}>${L('Front sail', 'Vorsegel')}</span></div>
     <div class="trim"><em style="font-style:normal"></em><b></b><div class="gauge"><i></i></div></div></div>`).join('');
   huds = [...$('huds').children].map((e) => { const q = (s) => e.querySelector(s);
     return { place: q('.place b'), dist: q('.next span'), next: q('.next'), dial: q('.dial g'), nogo: q('.nogo'), boom: q('.boom'), then: q('.then'), thenT: q('.then span'), after: q('.after'), tag: q('.next1'), tagN: q('.next1 b'), tagD: q('.next1 span'), gust: q('.gust'), boost: [...e.querySelectorAll('.boost span:not(.gust)')], map: q('.map'), say: q('.say'), text: q('.say span'), bar: q('.say i'), trim: q('.trim em'), kn: q('.trim b'), gauge: q('.gauge'), mark: q('.gauge i') }; });
@@ -231,7 +234,7 @@ function hud(t) {
     }
     h.v = (h.v ?? b.v) + (b.v - (h.v ?? b.v)) * .15; set(h.kn, `${Math.round(h.v * 1.944)} kn`); h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
     h.boom.setAttribute('transform', `rotate(${-b.boom * b.swing * DEG} 50 42)`);
-    h.gust.hidden = !b.inGust; h.boost[0].style.setProperty('--lift', `${Math.min(1, b.foil) * 100}%`); h.boost[0].className = b.edge > .3 ? 'edge' : ''; h.boost[1].className = b.level > .6 ? 'on' : ''; h.boost[2].className = b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
+    h.gust.hidden = !b.inGust; h.boost[0].style.setProperty('--lift', `${Math.min(1, b.foil / race.kind.fly) * 100}%`); h.boost[0].className = b.edge > .3 ? 'edge' : ''; h.boost[1].className = b.level > .6 ? 'on' : ''; h.boost[2].className = b.front > .05 && b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
     const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : flash[i] > t && hi !== 'shake' ? praise[i] : hi === 'shake' && b.smashed ? HINTS.smash : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
     h.say.hidden = !big; set(h.text, big); if (big) h.after.hidden = true; h.say.classList.toggle('calm', !!b.finish || (flash[i] > t && big !== CRASH) || big === HINTS.zigzag);
     h.bar.hidden = !b.capsized; h.bar.style.setProperty('--p', `${clamp(b.righting) * 100}%`);
@@ -315,7 +318,8 @@ function paint() {
     let qr = ''; if (code) { const q = qrcode(0, 'M'); q.addData(joinUrl()); q.make(); qr = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
     el.innerHTML = `<div id="qr">${qr}</div><div><h1>TK Racing</h1><p>${L('Scan with your phone, or enter this code:', 'Mit dem Handy scannen oder Code eingeben:')}</p>
       <p class="code">${code || '····'}</p>${online ? '' : `<p class="warn">${L('Connecting to the internet…', 'Verbinde mit dem Internet…')}</p>`}
-      <div class="pool" data-pool>${pool.map(chip).join('') || `<span class="hint">${n ? L('Drag names onto a seat, or click a name and then a seat.', 'Namen auf einen Platz ziehen, oder Name und dann Platz anklicken.') : L('Nobody here yet. Empty seats are played by the computer.', 'Noch niemand da. Leere Plätze spielt der Computer.')}</span>`}</div></div>
+      <div class="pool" data-pool>${pool.map(chip).join('') || `<span class="hint">${n ? L('Drag names onto a seat, or click a name and then a seat.', 'Namen auf einen Platz ziehen, oder Name und dann Platz anklicken.') : L('Nobody here yet. Empty seats are played by the computer.', 'Noch niemand da. Leere Plätze spielt der Computer.')}</span>`}</div>
+      <h2 class="pickboat">${L('Boat for everyone', 'Boot für alle')}</h2><div class="kinds">${BOATS.map((b) => `<button type="button" data-kind="${b.id}" aria-pressed="${b.id === kind}"><b>${BOAT_TEXT[b.id][0]}</b><small>${BOAT_TEXT[b.id][1]}</small></button>`).join('')}</div></div>
       <div class="acts"><button type="button" class="go" data-act="start">${L('Start the match', 'Los geht’s')}</button>
       <div class="count"><button type="button" data-teams="-1" aria-label="${L('Fewer boats', 'Weniger Boote')}" ${teams === 1 ? 'disabled' : ''}>−</button><b>${teams} ${teams === 1 ? L('boat', 'Boot') : L('boats', 'Boote')}</b><button type="button" data-teams="1" aria-label="${L('More boats', 'Mehr Boote')}" ${teams === MAX ? 'disabled' : ''}>+</button></div><button type="button" data-act="shuffle">${L('Shuffle teams', 'Teams mischen')}</button>
       <label class="spread"><span>${spreadText()}</span><input type="range" id="spread" min="${SPREAD.min}" max="${SPREAD.max}" step="${SPREAD.step}" value="${spread}"></label>
@@ -340,6 +344,7 @@ function paint() {
 document.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]')?.dataset.act, h = e.target.closest('[data-help]'), c = e.target.closest('[data-player]'), seat = e.target.closest('[data-boat]');
   const plus = e.target.closest('[data-teams]'), gone = e.target.closest('[data-drop]');
+  const k1 = e.target.closest('[data-kind]'); if (k1) return pickBoat(k1.dataset.kind);
   const c1 = e.target.closest('[data-course]'); if (c1) return pickCourse(+c1.dataset.course);
   if (act === 'spin') return startSpin(); if (act === 'arrow') return setArrow(!arrow);
   if (plus) { autoTeams = false; setTeams(teams + +plus.dataset.teams); paint(); }

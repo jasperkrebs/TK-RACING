@@ -80,7 +80,7 @@ Believable to sailors, playable for everyone else.
 
 - **Flying start:** a 40 to 60 second countdown while everyone is already sailing. Crossing early costs a few seconds of slow sailing, so nobody has to turn back.
 - **Crash:** boats that run into each other hard both capsize, and both crews have to shake. Gentle touches and the first seconds after the start only bump.
-- **Boats of the place:** every place has its own boats (`src/render/fleet.js`): junks, claw-sail canoes, lateen caiques, longships, gaff cutters, pirate ships. They all sail the same.
+- **Boat classes:** picked in the lobby, the same for everyone (`src/sim/boats.js` for how they sail, `src/render/fleet.js` for how they look). AC40: flies early, fastest, no front sail, the crew swings the raised foil out. Nacra 17: flies, quick, the yardstick. 49er: no foils, nimble and tippy. IMOCA: heavy, lifts half out, steady in waves. The place only adds a stripe colour.
 - **Red arrow:** floats above every boat and points straight at the next gate. A button in the lobby and before each race (key P while racing) hides it. There are no guide arrows on the water: when to turn is up to the crew.
 - **Map:** round, bottom right, and it turns with the boat: up is where the bow points. The next gate is big and red (gold for the finish) with its number and a dashed line to it, the one after it smaller and orange. A gate that is too far away waits at the rim in its direction.
 - **Course limits:** as in televised catamaran racing. Leaving the area slows you until you return.
