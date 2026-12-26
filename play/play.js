@@ -1,6 +1,7 @@
-import { joinRoom, cleanCode } from '../src/net/room.js';
+import { joinRoom, cleanCode, newest } from '../src/net/room.js';
+import { VERSION } from '../src/version.js';
 import { L, TEAMS, ROLES, HINTS, ordinal } from '../src/text.js';
-import { tilt, askTilt, wheelAngle, leanAngle, shape, STEERING } from './tilt.js';
+import { tilt, askTilt, mustAsk, wheelAngle, leanAngle, shape, STEERING } from './tilt.js';
 
 const $ = (id) => document.getElementById(id), all = (s) => document.querySelectorAll(s);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
@@ -24,22 +25,37 @@ let steering = store.get('tk-steering') === 'calm' ? 'calm' : 'direct';
 const showSteering = () => { $('feel').textContent = steering === 'calm' ? L('Steering: calm', 'Lenkung: ruhig') : L('Steering: direct', 'Lenkung: direkt'); };
 $('feel').onclick = () => { steering = steering === 'calm' ? 'direct' : 'calm'; store.set('tk-steering', steering); showSteering(); }; showSteering();
 
-let room, state = null, touch = false, q = 0;
-const out = { steer: 0, sheet: .35, weight: 0, front: false }, centre = { helm: null, sail: null }, held = { steer: 0, weight: 0 };
+let room, state = null, touch = false, auto = false, q = 0, lastLive = 0, isNew = newest(), restored = false;
+const out = { steer: 0, sheet: .35, weight: 0, front: false }, held = { steer: 0, weight: 0 };
+const page = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { /* private mode */ } } }; // remembered until this tab is closed
 
 $('join').onsubmit = async (e) => {
   e.preventDefault();
   const name = $('name').value.trim(), code = cleanCode($('code').value);
   if (!name || code.length < 4) return;
   document.activeElement?.blur(); store.set('tk-name', name);
-  wakeAudio(); await askTilt();                       // first thing in the tap, or iPhones refuse
-  setTouch(!tilt.allowed); setTimeout(() => { if (!tilt.up) setTouch(true); }, 1500);
-  awake();
-  room?.stop();
-  room = joinRoom(code, () => ({ t: 'hello', id, name }), { message: (d) => { if (d?.t === 'b') live(d); else if (d?.t === 's') { state = d; render(); } }, status });
+  wakeAudio(); const asked = askTilt(); hold(); await asked; // first thing in the tap, or phones refuse
+  startTilt(); awake(); connect(code, name);
+};
+function startTilt() { setTouch(!tilt.allowed); auto = touch; setTimeout(() => { if (!tilt.up && !touch) { setTouch(true); auto = true; } }, 1500); }
+// Android: fill the screen and keep it upright. iPhones cannot, there straighten() turns the picture back.
+const hold = () => { if (/iP(hone|ad|od)|Macintosh/.test(navigator.userAgent)) return; document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('portrait')).catch(() => { /* not on this phone */ }); };
+function connect(code, name) {
+  page.set('tk-room', code); room?.stop(); restored = false; isNew = newest(); lastLive = 0;
+  room = joinRoom(code, () => { isNew = newest(); lastLive = performance.now(); return { t: 'hello', id, name, v: VERSION }; }, { message: (d) => {
+    if (d?.t === 'b') { if (isNew(d.n)) { lastLive = performance.now(); live(d); } } else if (d?.t === 's') { if (d.v === VERSION) $('old').hidden = true; else if (outdated(d.v)) return; state = d;
+      if (d.rel !== undefined && performance.now() - lastLive > 400) Object.assign(boat, { rel: d.rel, side: d.side, heel: d.heel, level: d.level, front: d.front, drive: Math.max(0, Math.min(1, d.drive)) }); // the fast line is silent: never show an old wind
+      render(); } }, status });
   document.body.dataset.screen = 'wait'; $('title').textContent = L('Joining…', 'Verbinde…');
   for (const x of ['ready', 'swap', 'feel', 'team', 'how']) $(x).hidden = true;
-};
+}
+// The computer has a newer version than this page: fetch every file afresh, once, and carry on.
+const FILES = ['./', 'play.css', 'play.js', 'tilt.js', '../src/version.js', '../src/text.js', '../src/net/room.js', '../vendor/peerjs.min.js'];
+function outdated(theirs) {
+  if (!(theirs > VERSION)) { $('old').hidden = false; $('old').textContent = L('The page on the computer is out of date. Reload it there.', 'Die Seite am Computer ist veraltet. Bitte dort neu laden.'); return false; }
+  if (page.get('tk-fresh') === String(theirs)) return false;
+  page.set('tk-fresh', String(theirs)); Promise.allSettled(FILES.map((f) => fetch(f, { cache: 'reload' }))).then(() => location.reload()); return true;
+}
 function status(s) {
   $('net').hidden = s === 'open';
   $('net').textContent = { connecting: L('Connecting…', 'Verbinde…'), lost: L('Connection lost. Reconnecting…', 'Verbindung weg. Verbinde neu…'),
@@ -49,24 +65,39 @@ function status(s) {
 let lock; const awake = async () => { try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not allowed */ } };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && room) awake(); });
 
-function setTouch(v) { touch = v; document.body.classList.toggle('touch', v); for (const b of all('.mode')) b.textContent = v ? L('Use tilt instead of buttons', 'Kippen statt Tasten') : L('Use buttons instead of tilt', 'Tasten statt Kippen'); }
-for (const b of all('.mode')) b.onclick = async () => { if (touch) { await askTilt(); setTimeout(() => setTouch(!tilt.up), 300); } else setTouch(true); };
+function setTouch(v) { touch = v; document.body.classList.toggle('touch', v); for (const b of all('.mode')) b.textContent = v ? L('Tilt instead of a slider', 'Kippen statt Schieberegler') : L('Slider instead of tilt', 'Schieberegler statt Kippen'); }
+for (const b of all('.mode')) b.onclick = async () => { auto = false; if (touch) { await askTilt(); setTimeout(() => setTouch(!tilt.up), 300); } else setTouch(true); };
 setTouch(false);
 
-const recentre = () => { centre.helm = wheelAngle() ?? centre.helm; centre.sail = leanAngle() ?? centre.sail; };
 let mustSpin = false; // before a race the same button first turns the wheels on the TV
-$('ready').onclick = () => { if (mustSpin) return room?.send({ t: 'spin' }); recentre(); room?.send({ t: 'ready' }); };
-$('swap').onclick = () => room?.send({ t: 'swap' });
-for (const b of all('[data-hold]')) {
-  const k = b.dataset.hold, on = (v) => (e) => { e.preventDefault(); held[k] = v ? +b.dataset.v : 0; b.classList.toggle('on', v); };
-  b.addEventListener('pointerdown', on(true)); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, on(false));
+$('ready').onclick = () => { room?.sure({ t: mustSpin ? 'spin' : 'ready' }); };
+$('swap').onclick = () => room?.sure({ t: 'swap' });
+// The display always stands upright on the phone, also when the phone turns its screen while someone steers.
+let turned = 0;
+function straighten() {
+  const a = screen.orientation?.angle ?? window.orientation ?? 0, on = ['helm', 'sail', 'shake'].includes(document.body.dataset.screen) && innerWidth > innerHeight, s = document.body.style;
+  turned = on && Math.abs(a) % 180 === 90 ? (a + 360) % 360 : 0;
+  if (turned) Object.assign(s, { inset: 'auto', left: '50%', top: '50%', width: `${innerHeight}px`, height: `${innerWidth}px`, transform: `translate(-50%,-50%) rotate(${-turned}deg)` });
+  else for (const k of ['inset', 'left', 'top', 'width', 'height', 'transform']) s[k] = '';
+}
+addEventListener('resize', straighten); screen.orientation?.addEventListener?.('change', straighten);
+const show = (name) => { if (document.body.dataset.screen !== name) { document.body.dataset.screen = name; straighten(); } };
+// where a finger is, seen from the middle of something on the (possibly turned) display
+function from(el, e) { const m = el.getBoundingClientRect(), x = e.clientX - m.x - m.width / 2, y = e.clientY - m.y - m.height / 2, c = Math.cos(turned * Math.PI / 180), s = Math.sin(turned * Math.PI / 180); return [x * c - y * s, x * s + y * c]; }
+// Sliders: the knob goes where the finger is, from one end to the other in one move. The weight stays there, the rudder springs back.
+for (const b of all('.slide')) {
+  const k = b.dataset.hold; let finger = null;
+  const put = (e) => { const span = b.offsetWidth / 2 - 40; let v = Math.max(-1, Math.min(1, from(b, e)[0] / span)); if (Math.abs(v) < .05) v = 0; held[k] = v; };
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); finger = e.pointerId; try { b.setPointerCapture(finger); } catch { /* gone already */ } put(e); });
+  b.addEventListener('pointermove', (e) => { if (e.pointerId === finger) put(e); });
+  for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, (e) => { if (e.pointerId === finger) { finger = null; if (k === 'steer') held.steer = 0; } });
 }
 // The sail: drag the boom around the mast. Only the angle counts, on whichever side the wind holds it.
 let grab = null;
 const boat = { rel: 1.5, side: 1, swing: 1, heel: 0, front: 0, drive: 0, full: 0, luff: 0 };
 $('front').addEventListener('pointerdown', (e) => { e.preventDefault(); out.front = !out.front; nudge(30); });
 const fingerAngle = (e) => { // 0 = straight back, 1 = square to the boat
-  const m = $('mast').getBoundingClientRect(), x = e.clientX - m.x - m.width / 2, y = e.clientY - m.y - m.height / 2;
+  const [x, y] = from($('mast'), e);
   return Math.hypot(x, y) < 24 ? null : Math.min(1.3, Math.atan2(Math.abs(x), y) / (Math.PI / 2));
 };
 $('sheet').addEventListener('pointerdown', (e) => { $('sheet').setPointerCapture(e.pointerId); grab = { id: e.pointerId, a: fingerAngle(e) }; });
@@ -100,7 +131,7 @@ const HOW = {
 const how = (role, kind) => { let t = HOW[role];
   if (kind === 'ac40') t = t.replace(/ (Front sail:|Vorsegel:) .*$/, '').replace('the crew hangs outside the boat, with much more leverage', 'the raised foil swings out to the side, with much more leverage').replace('hängt die Crew im Trapez und hat viel mehr Hebel', 'schwenkt der hochgeklappte Foil nach außen und hat viel mehr Hebel');
   if (kind === 'imoca') t = t.replace('hängt die Crew im Trapez', 'lehnt sich die Crew weit hinaus');
-  if (kind === '49er') t = t.replace('to stay high on the foils, and pass gates in the air for a boost', 'to keep your speed, and pass gates at full speed for a boost').replace('dann bleibt ihr oben auf den Foils, und nimm Tore im Flug für extra Schub', 'dann bleibt ihr schnell, und nimm Tore in voller Fahrt für extra Schub');
+  if (kind === '49er' || kind === '470') t = t.replace('to stay high on the foils, and pass gates in the air for a boost', 'to keep your speed, and pass gates at full speed for a boost').replace('dann bleibt ihr oben auf den Foils, und nimm Tore im Flug für extra Schub', 'dann bleibt ihr schnell, und nimm Tore in voller Fahrt für extra Schub');
   return t; };
 $('wheel').firstElementChild.innerHTML = Array.from({ length: 8 }, (_, i) => `<g transform="rotate(${i * 45})"><path d="M-4 0H4V-88H-4Z"/><rect x="-7" y="-98" width="14" height="30" rx="7"/></g>`).join('') + '<circle r="62" fill="none" stroke="currentColor" stroke-width="15"/><circle r="17"/><path d="M-6-62H6V-46H-6Z" fill="#cf3f2a"/>';
 $('wheel').style.fill = 'currentColor';
@@ -115,12 +146,14 @@ function live(d) { // the boat right now, 30 times a second
 function render() {
   const s = state, seat = s.seat, t = seat && TEAMS[seat.boat], key = seat ? seat.boat + seat.role : '';
   document.body.style.setProperty('--team', t ? t.color : '#173a66'); document.body.style.setProperty('--on', t ? t.on : '#efe5c9');
-  if (key !== lastSeat) { lastSeat = key; out.sheet = .35; out.front = false; recentre(); }
+  if (key !== lastSeat) { // a new job starts with a fresh sail; the same job after a gap goes on where it was
+    lastSeat = key; out.sheet = !restored && s.mine ? s.mine.m : .35; out.front = !restored && !!s.mine?.f; held.steer = held.weight = 0; }
+  restored = true;
   if (s.phase === 'sail' && seat && !s.finish) {
     const screen = s.righting != null ? 'shake' : seat.role;
-    if (document.body.dataset.screen !== screen) { document.body.dataset.screen = screen; if (centre[seat.role] === null) recentre(); if (screen === 'shake') nudge(300, 'bad'); }
+    if (document.body.dataset.screen !== screen) { show(screen); if (screen === 'shake') { held.weight = 0; nudge(300, 'bad'); } }
     $('bar').firstElementChild.style.width = `${(s.righting ?? 0) * 100}%`;
-    const bad = ['leanL', 'leanR', 'off', 'over', 'irons', 'early', 'front'].includes(s.hint), mine = bad || seat.role === 'sail';
+    const bad = ['leanL', 'leanR', 'off', 'over', 'irons', 'early', 'front', 'giveway', 'around'].includes(s.hint), mine = bad || seat.role === 'sail';
     if (bad && buzzed !== s.hint) nudge(80, 'bad'); buzzed = bad ? s.hint : null;
     for (const h of all('.hint')) { h.textContent = mine && s.hint ? HINTS[s.hint] : ''; h.classList.toggle('bad', bad); }
     for (const h of all('.top')) h.textContent = `${t.name} · ${ROLES[seat.role]} · ${s.clock < 0 ? `${L('Start in', 'Start in')} ${Math.ceil(-s.clock)}` : ordinal(s.place)}`;
@@ -129,27 +162,43 @@ function render() {
     if (s.righting != null) out.front = false;
     return;
   }
-  document.body.dataset.screen = 'wait'; out.front = false;
+  show('wait'); out.front = false;
   for (const x of ['team', 'how']) $(x).hidden = false;
   $('team').textContent = t ? `${t.name}${s.mate ? ` · ${L('with', 'mit')} ${s.mate}` : ''}` : '';
   $('title').textContent = s.finish ? `${ordinal(s.finish)}!` : !t ? L('You are in!', 'Du bist dabei!') : s.phase === 'podium' ? `${s.points[seat.boat]} ${L('points', 'Punkte')}` : ROLES[seat.role];
   $('how').textContent = s.finish ? L('Finished! Watch the others.', 'Im Ziel! Schau den anderen zu.') : !t ? L('Waiting for a seat on a boat.', 'Warte auf einen Platz im Boot.') : s.phase === 'podium' ? L('Thanks for sailing!', 'Danke fürs Mitsegeln!')
-    : how(seat.role, s.boat) + (mustSpin ? ` ${L('First, someone spins for wind and waves.', 'Erst dreht jemand für Wind und Wellen.')}` : s.phase === 'intro' ? ` ${L('Hold it comfortably, then tap Ready.', 'Halte es bequem und tippe dann auf Bereit.')}` : '');
+    : how(seat.role, s.boat) + (mustSpin ? ` ${L('First, someone spins for wind and waves.', 'Erst dreht jemand für Wind und Wellen.')}` : s.phase === 'intro' ? ` ${L('Hold the phone upright, that is straight ahead. Then tap Ready.', 'Halte das Handy aufrecht, das ist geradeaus. Tippe dann auf Bereit.')}` : '');
   const askReady = !!t && (s.phase === 'intro' || s.phase === 'results');
   mustSpin = s.phase === 'intro' && s.spin < 2; $('ready').disabled = mustSpin && s.spin === 1;
   $('ready').hidden = !askReady; $('ready').textContent = mustSpin ? (s.spin ? L('Spinning…', 'Dreht …') : L('Spin the wheels!', 'Räder drehen!')) : s.ready ? L('Waiting for the others…', 'Warte auf die anderen…') : s.phase === 'intro' ? L('Ready', 'Bereit') : L('Next race', 'Nächstes Rennen');
   $('swap').hidden = !(t && s.phase === 'intro'); $('feel').hidden = touch || seat?.role !== 'helm' || s.phase !== 'intro';
 }
 
+let said = '', saidAt = 0, again = 0;
 setInterval(() => { // 60 times a second: read the phone, tell the computer
   if (!room) return;
+  const now = performance.now();
+  // the sensor went quiet (some phones stop it after a call or a change of app): sliders until it is back
+  if (tilt.up && !touch && now - tilt.at > 1500 && !document.hidden) { setTouch(true); auto = true; } else if (touch && auto && tilt.up && now - tilt.at < 300) { setTouch(false); auto = false; }
   const ease = (from, to) => from + (to - from) * .2;
   const w = wheelAngle(), l = leanAngle();
-  out.steer = touch ? ease(out.steer, held.steer) : w === null || centre.helm === null ? out.steer * .95 : shape(w, centre.helm, ...STEERING[steering]);
-  out.weight = touch ? ease(out.weight, held.weight) : l === null || centre.sail === null ? out.weight * .95 : out.weight + (shape(l, centre.sail, 52, 1.2, .035) - out.weight) * .5;
-  const r = (v) => Math.round(v * 1000) / 1000;
-  room.send({ t: 'in', q: ++q, s: r(out.steer), m: r(out.sheet), w: r(out.weight), k: tilt.shakes, f: +out.front });
+  out.steer = touch ? ease(out.steer, held.steer) : w === null ? out.steer * .95 : shape(w, ...STEERING[steering]);
+  out.weight = touch ? ease(out.weight, held.weight) : l === null ? out.weight * .95 : out.weight + (shape(l, 52, 1.2, .035) - out.weight) * .5;
+  const r = (v) => Math.round(v * 200) / 200, say = [r(out.steer), r(out.sheet), r(out.weight), tilt.shakes, +out.front], key = say.join();
+  // Only what changed goes out at once, otherwise a sign of life ten times a second: less traffic in the Wi-Fi with six phones.
+  if (restored && (key !== said || again > 0 || now - saidAt > 100)) { if (key !== said) again = 2; else again--; said = key; saidAt = now; const [s, m, w1, k, f] = say; room.fast({ t: 'in', q: ++q, s, m, w: w1, k, f }); }
   $('wheel').firstElementChild.setAttribute('transform', `rotate(${out.steer * 80})`);
   if (document.body.dataset.screen === 'sail') drawSail();
   $('lean').firstElementChild.style.left = `${50 + out.weight * 44}%`;
+  if (touch) for (const b of all('.slide')) { const span = b.offsetWidth / 2 - 40; b.firstElementChild.style.transform = `translateX(${held[b.dataset.hold] * span}px)`; }
 }, 16);
+
+// This tab was already playing (the phone reloaded the page, or fetched a new version): straight back to the same seat.
+if (page.get('tk-room') && store.get('tk-name') && (!$('code').value || $('code').value === page.get('tk-room'))) {
+  $('code').value = page.get('tk-room'); connect(page.get('tk-room'), store.get('tk-name')); awake();
+  askTilt().then((ok) => {
+    if (ok || !mustAsk()) return startTilt(); // most phones remember the permission; the others want a tap before they tell how they are held
+    $('resume').hidden = false; $('resume').textContent = L('Tap to go on', 'Tippen und weiter geht’s');
+    $('resume').onclick = async () => { $('resume').hidden = true; wakeAudio(); await askTilt(); startTilt(); };
+  });
+}

@@ -17,6 +17,8 @@ const CAPSIZE = 1.0;             // no way back
 const LEVEL = .1;                // the best heel: nearly upright, the upwind hull just light
 const WEIGHT = .8;               // heel the crew can add or take away by leaning all the way
 const SMASH = 5;                 // boats that meet faster than this (m/s) both go over
+const LEAD = 1.7;                // seconds a bot looks ahead for the right moment to tack
+const CLEAR = 7;                 // metres a bot keeps from a pillar
 const TOUCH = 5.5;               // boats closer than this bump
 
 // Speed by angle to the wind, 0..1
@@ -56,6 +58,15 @@ const unlever = (m) => Math.sign(m) * (Math.sqrt(.25 + 2 * Math.min(1, Math.abs(
 // The wind the sail feels: true wind plus (a softened share of) the boat's own headwind. It moves forward as you speed up.
 export const apparent = (rel, wind, v) => Math.atan2(wind * Math.sin(rel), wind * Math.cos(rel) + v * .25);
 
+// The crew of the 470 gains height straight downwind: square symmetric spinnaker, hull on the plane.
+const DEEP = [[0, 1], [135, 1], [150, 1.17], [165, 1.48], [180, 1.72]];
+export function deepGain(twa, deep = 0) { const d = Math.abs(twa) / DEG; for (let i = 1; i < DEEP.length; i++) if (d <= DEEP[i][0]) { const [a, x] = DEEP[i - 1], [b, y] = DEEP[i]; return 1 + (lerp(x, y, (d - a) / (b - a)) - 1) * deep; } return 1; }
+
+// A gust is an uneven patch, not a circle: how far it reaches in a direction (radians, 0 = downwind). ocean.js draws the same outline.
+export const gustReach = (g, a) => g.r * (1 + .2 * Math.sin(2 * a + g.p[0]) + .17 * Math.sin(3 * a + g.p[1]) + .1 * Math.sin(5 * a + g.p[2]));
+// It rolls in, blows and dies away again. 0..1
+export const gustForce = (g) => Math.min(1, g.age / 4) * clamp((g.life - g.age) / 7);
+
 export const emptyControls = () => ({
   helm: 'bot', sail: 'bot',        // 'human' or 'bot'
   steer: 0, sheet: .3, weight: 0,  // -1..1, 0..1, -1..1 (right is +)
@@ -84,8 +95,8 @@ export class Race {
     this.boats = Array.from({ length: teams }, (_, i) => {
       const mid = i - (teams - 1) / 2, c = mid * Math.min(34, 100 / teams), g = this.gates[0], back = -62 - (i % 3) * 16, x = g.normal[0] * back + g.side[0] * c, z = g.normal[1] * back + g.side[1] * c, h = wrap(g.heading + PI);
       return { i, x, z, h, v: 3, heel: 0, heelV: 0, side: 1, sheet: .4, weight: 0, steer: 0, gate: 0, place: i + 1, finish: 0, time: null,
-        early: 0, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0, boom: .5, swing: 1, drive: 0, front: 0, frontWanted: false, kite: 0, foil: 0, foiling: false, level: 0, good: 0, stuck: 0, arc: 0, arcWay: 0, fv: 0, edge: 0, crash: 0, crashes: 0, crashAt: -9, arcFoil: 0, arcWind: 9, cleanAt: -9, cleans: 0,
-        lane: c, aim: mid * Math.min(3, 12 / teams), going: false, boost: 0, tack: 1, wobble: random() * 9, topSpeed: 0, capsizes: 0, rel: PI / 2, awa: PI / 2, zig: 48 * DEG, gustK: 1, inGust: false, waveRoll: 0, route: h, zigzag: false };
+        early: false, capsized: false, righting: 0, tipping: 0, safe: 0, lastShakes: null, off: false, wind: cfg.wind, luff: 0, trim: 0, boom: .5, swing: 1, drive: 0, front: 0, frontWanted: false, kite: 0, foil: 0, foiling: false, level: 0, good: 0, stuck: 0, arc: 0, arcWay: 0, fv: 0, edge: 0, crash: 0, crashes: 0, crashAt: -9, arcFoil: 0, arcWind: 9, cleanAt: -9, cleans: 0,
+        lane: c, aim: mid * Math.min(3, 12 / teams), going: false, boost: 0, tack: 1, tacking: false, wobble: random() * 9, topSpeed: 0, capsizes: 0, rel: PI / 2, awa: PI / 2, zig: 48 * DEG, gustK: 1, inGust: false, waveRoll: 0, route: h, zigzag: false };
     });
     this.rank();
   }
@@ -97,16 +108,17 @@ export class Race {
   fromStart(b) { const g = this.gates[0]; return [b.x * g.normal[0] + b.z * g.normal[1], b.x * g.side[0] + b.z * g.side[1]]; }
 
   newGust(anywhere) {
-    const [u0, u1, c0, c1] = this.cfg.bounds, r = this.random, u = anywhere ? lerp(u0, u1, r()) : u1 + 50;
+    const [u0, u1, c0, c1] = this.cfg.bounds, r = this.random, u = lerp(u0, u1 + 40, r());
     const [x, z] = this.world(u, lerp(c0, c1, r()));
-    return { x, z, r: 38 + r() * 22, k: this.cfg.gust * (.9 + r() * .2), age: anywhere ? 9 : 0 };
+    const life = 35 + r() * 40, big = Math.min(1.6, Math.max(1, this.cfg.spread ?? 1) ** .4);
+    return { x, z, r: (30 + r() * 36) * big, k: this.cfg.gust * (.75 + r() * .55), long: .8 + r() * .8, p: [r() * 6.28, r() * 6.28, r() * 6.28], life, age: anywhere ? r() * life * .7 : 0 };
   }
 
   // Wind strength at a boat: base, gusts, and the shadow of other boats' sails.
   windAt(x, z, me) {
-    let k = 0; // gusts are long patches that drift downwind; two of them do not add up
-    for (const g of this.gusts) { const dx = x - g.x, dz = z - g.z, a = (dx * this.to[0] + dz * this.to[1]) / 1.6, c = dx * this.to[1] - dz * this.to[0];
-      k = Math.max(k, g.k * Math.min(1, g.age / 3) * (1 - smooth(.6, 1, Math.hypot(a, c) / g.r))); }
+    let k = 0; // gusts are patches that drift downwind; two of them do not add up
+    for (const g of this.gusts) { const dx = x - g.x, dz = z - g.z, a = (dx * this.to[0] + dz * this.to[1]) / g.long, c = dz * this.to[0] - dx * this.to[1], d = Math.hypot(a, c);
+      if (d < g.r * 1.5) k = Math.max(k, g.k * gustForce(g) * (1 - smooth(.6, 1, d / gustReach(g, Math.atan2(c, a))))); }
     let shadow = 1;
     if (me) for (const o of this.boats) {
       if (o === me || o.capsized || o.finish) continue;
@@ -125,22 +137,22 @@ export class Race {
     this.t += dt; this.clock += dt;
     this.windHeading = this.upHeading + this.cfg.shift * DEG * (Math.sin(this.t * .045) + .5 * Math.sin(this.t * .11 + 1));
     this.gusts.forEach((g, i) => {
-      g.age += dt; g.x += this.to[0] * this.cfg.wind * .5 * dt; g.z += this.to[1] * this.cfg.wind * .5 * dt;
-      if (this.course(g.x, g.z)[0] < this.cfg.bounds[0] - 50) this.gusts[i] = this.newGust(false);
+      g.age += dt; g.x += this.to[0] * this.cfg.wind * .7 * dt; g.z += this.to[1] * this.cfg.wind * .7 * dt;
+      if (g.age > g.life || this.course(g.x, g.z)[0] < this.cfg.bounds[0] - 50) this.gusts[i] = this.newGust(false);
     });
     if (this.clock >= 0 && this.clock - dt < 0) {
       this.events.push({ type: 'gun' });
       for (const b of this.boats) { const past = this.fromStart(b)[0];
-        if (past > 0) { b.gate = 1; b.early = clamp(2 + past / 12, 2, 6); this.events.push({ type: 'early', boat: b.i }); } }
+        if (past > 0) { b.early = true; this.events.push({ type: 'early', boat: b.i }); } } // over the line at the gun: back behind it and start again (rule 29.1)
     }
     for (const b of this.boats) this.sail(b, controls[b.i], dt);
     this.bump(dt);
     this.rank();
     const n = this.boats.filter((b) => b.finish).length;
-    const all = this.boats.length;
-    if (n >= 2 && n >= all - 1 && this.endAt === Infinity) this.endAt = this.clock + 60;
-    if (n >= 1) this.endAt1 ??= this.clock + 120;
-    if (!this.over && (n === all || this.clock > this.endAt || this.clock > (this.endAt1 ?? Infinity) || this.clock > 480)) {
+    const all = this.boats.length, long = Math.max(1, this.cfg.spread ?? 1);
+    if (n >= 2 && n >= all - 1 && this.endAt === Infinity) this.endAt = this.clock + 60 * long;
+    if (n >= 1) this.endAt1 ??= this.clock + 120 * long;
+    if (!this.over && (n === all || this.clock > this.endAt || this.clock > (this.endAt1 ?? Infinity) || this.clock > 480 * long)) {
       this.over = true; this.events.push({ type: 'over' });
     }
   }
@@ -153,12 +165,13 @@ export class Race {
     let rel = wrap(this.windHeading - b.h);              // + : wind from the left
     const twa = Math.abs(rel);
     if (twa > 4 * DEG && twa < 174 * DEG && Math.sign(rel) !== b.side) { // the wind takes the sail to the other side
-      b.side = Math.sign(rel);
+      b.side = Math.sign(rel); if (twa < 90 * DEG) b.tacking = true;
       if (twa > 110 * DEG && !b.capsized) { // with the wind behind, it slams across: a gybe
         b.heelV += b.side * (b.wind / 8) ** 2 * (.3 + b.sheet * .7) * (sailor ? .8 : .35);
         this.events.push({ type: 'gybe', boat: b.i });
       }
     }
+    if (twa > NO_GO + 4 * DEG) b.tacking = false; // rule 13: a tack ends on the new close-hauled course
     b.swing += clamp(b.side - b.swing, -dt * 3.4, dt * 3.4);
     b.route = this.route(b);
 
@@ -262,7 +275,7 @@ export class Race {
 
       // --- speed
       const flat = 1 - .4 * smooth(.6, .95, lift);
-      let goal = 10.4 * K.speed * Math.pow(q, .5) * Math.pow(b.gustK, .35) * polar(rel) * pull(good) * flat * (1.05 + .3 * b.level) * (1 + b.kite) * (1 + .56 * Math.min(1, b.foil));
+      let goal = 10.4 * K.speed * Math.pow(q, .5) * Math.pow(b.gustK, .45) * polar(rel) * deepGain(rel, K.deep) * pull(good) * flat * (1.05 + .3 * b.level) * (1 + b.kite) * (1 + .56 * Math.min(1, b.foil));
       // pointing into the wind: the way comes off, and after a moment the wind pushes the boat backwards.
       // A tack is through before that, so it only costs those who stop there.
       b.stuck = twa < NO_GO ? Math.min(3, b.stuck + dt) : Math.max(0, b.stuck - dt * 3);
@@ -270,8 +283,7 @@ export class Race {
       if (irons) goal -= irons * 3.2 * Math.sqrt(q) * smooth(NO_GO, NO_GO * .5, twa);
       if (!b.human) { goal *= this.botPace(b);
         const back = -this.fromStart(b)[0]; if (this.clock < 0 && b.going && b.gate === 0) goal = Math.min(goal, Math.max(1.5, (back - 4) / Math.max(.6, -this.clock))); } // not over the line early
-      b.early = this.clock > 0 ? Math.max(0, b.early - dt) : b.early;
-      if (b.early > 0 || b.off) goal *= .55;
+      if (b.off) goal *= .55;
       if (b.finish) goal *= .55;
       // an empty sail that fills again catches with a jolt and shoves the boat forward
       if (good < .45) b.slack = Math.min(1, (b.slack ?? 0) + dt);
@@ -292,20 +304,56 @@ export class Race {
     this.pass(b, px, pz);
   }
 
+  // Metres past a gate in its direction (minus = before it), and to the right of its middle.
+  past(g, x, z) { return (x - g.x) * g.normal[0] + (z - g.z) * g.normal[1]; }
+  beside(g, x, z) { return (x - g.x) * g.side[0] + (z - g.z) * g.side[1]; }
+
   pass(b, px, pz) {
-    const g = this.gates[b.gate];
+    const g = this.gates[b.gate], last = this.gates[b.gate - 1];
     if (!g || this.clock < 0) return;
-    const d = (x, z) => (x - g.x) * g.normal[0] + (z - g.z) * g.normal[1];
-    const a = d(px, pz), e = d(b.x, b.z);
-    if ((a < 0) === (e < 0) || Math.abs((b.x - g.x) * g.side[0] + (b.z - g.z) * g.side[1]) > g.half) return;
-    if (g.start && e < 0) return;
+    if (b.early && g.start && this.past(g, b.x, b.z) < 0) { b.early = false; this.events.push({ type: 'back', boat: b.i }); }
+    const through = (q) => { const a = this.past(q, px, pz), e = this.past(q, b.x, b.z); return (a < 0) === (e < 0) || Math.abs(this.beside(q, b.x, b.z)) > q.half ? 0 : e > a ? 1 : -1; };
+    // back through the gate just passed: that undoes it. The way on leads around the outside
+    if (last && !last.start && through(last) < 0) { b.gate--; b.wrongAt = this.t; this.events.push({ type: 'undo', boat: b.i }); return; }
+    const way = through(g); if (!way) return;
+    if (way < 0) { if (!g.start) { b.wrongAt = this.t; this.events.push({ type: 'wrong', boat: b.i }); } return; } // from the wrong side it does not count
     b.gate++;
     if (g.finish) { b.finish = ++this.finished; b.time = this.clock; this.events.push({ type: 'finish', boat: b.i, place: b.finish }); }
     else {
-      const flying = !g.start && b.foil > .5 * this.kind.fly; if (flying) b.boost = 1.6;  // through a gate in the air: a short burst
+      const flying = !g.start && b.foil > .5 * this.kind.fly && this.t - (b.wrongAt ?? -99) > 15; if (flying) b.boost = 1.6;  // through a gate in the air: a short burst
       this.events.push({ type: g.start ? 'started' : 'gate', boat: b.i, flying });
     }
   }
+
+  // Who has to keep clear of whom, after the Racing Rules of Sailing. Returns the boat that must give way and the rule.
+  giveWay(a, b) {
+    if (a.early !== b.early) return { boat: a.early ? a : b, rule: '21' };             // going back to start again
+    if (a.tacking !== b.tacking) return { boat: a.tacking ? a : b, rule: '13' };       // while tacking
+    const ahead = (s, o) => -Math.sin(s.h) * (o.x - s.x) - Math.cos(s.h) * (o.z - s.z), right = (s, o) => Math.cos(s.h) * (o.x - s.x) - Math.sin(s.h) * (o.z - s.z);
+    if (a.tacking) return { boat: right(a, b) > 0 ? a : b, rule: '13' };               // both: the one on the other's left
+    const d = Math.hypot(a.x - b.x, a.z - b.z), behind = (s, o) => ahead(o, s) < -Math.min(8, d * .75), clear = behind(a, b) ? a : behind(b, a) ? b : null;
+    // at a mark both are about to pass, the boat on the inside gets room, unless they meet on opposite tacks beating up to it
+    const g = this.gates[a.gate], beat = (s) => Math.abs(s.rel) < 60 * DEG;
+    if (g && !g.start && a.gate === b.gate && !clear && !(a.side !== b.side && beat(a) && beat(b))) {
+      const post = [...g.posts].sort((p, q) => Math.hypot(a.x + b.x - 2 * p[0], a.z + b.z - 2 * p[1]) - Math.hypot(a.x + b.x - 2 * q[0], a.z + b.z - 2 * q[1]))[0], da = Math.hypot(a.x - post[0], a.z - post[1]), db = Math.hypot(b.x - post[0], b.z - post[1]);
+      if (Math.min(da, db) < 22) return { boat: da > db ? a : b, rule: '18' };
+    }
+    if (a.side !== b.side) return { boat: a.side > 0 ? a : b, rule: '10' };            // wind from the left = port tack
+    if (clear) return { boat: clear, rule: '12' };                                     // same tack: from behind
+    const up = (s) => s.x * this.up[0] + s.z * this.up[1]; return { boat: up(a) > up(b) ? a : b, rule: '11' }; // side by side: the one to windward
+  }
+  // A boat this one is about to hit and has to keep clear of, or null.
+  danger(b) {
+    if (b.capsized || b.finish || this.clock < 0) return null;
+    for (const o of this.boats) {
+      if (o === b || o.capsized || o.finish) continue;
+      const vx = Math.sin(b.h) * b.v - Math.sin(o.h) * o.v, vz = Math.cos(b.h) * b.v - Math.cos(o.h) * o.v, px = o.x - b.x, pz = o.z - b.z, soon = -(px * vx + pz * vz) / (vx * vx + vz * vz + .01);
+      if (soon > 0 && soon < 3.5 && Math.hypot(px + vx * soon, pz + vz * soon) < 7 && Math.hypot(vx, vz) > SMASH) { const w = this.giveWay(b, o); if (w.boat === b) return { other: o.i, rule: w.rule }; }
+    }
+    return null;
+  }
+
+  tip(b, way, why) { Object.assign(b, { capsized: true, smashed: why, fell: way, righting: 0, lastShakes: null, capsizes: b.capsizes + 1, hit: this.t }); b.v *= .4; this.events.push({ type: 'capsize', boat: b.i }); }
 
   bump(dt) {
     const n = this.boats.length;
@@ -313,22 +361,63 @@ export class Race {
       const a = this.boats[i], b = this.boats[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01;
       if (d > TOUCH) continue;
       const go = (s) => [-Math.sin(s.h) * s.v, -Math.cos(s.h) * s.v], [ax, az] = go(a), [bx, bz] = go(b), closing = ((ax - bx) * dx + (az - bz) * dz) / d;
-      if (closing > SMASH && this.clock > 8 && ![a, b].some((s) => s.capsized || s.finish || s.safe > 0)) { // a real crash: both crews swim, and have to shake. The crowd at the start only bumps
-        const over = Math.sign(Math.cos(a.h) * dx - Math.sin(a.h) * dz) || 1, across = Math.sign(-(Math.cos(b.h) * dx - Math.sin(b.h) * dz)) || 1;
-        for (const [s, way] of [[a, -over], [b, -across]]) { Object.assign(s, { capsized: true, smashed: true, fell: way, righting: 0, lastShakes: null, capsizes: s.capsizes + 1, hit: this.t }); s.v *= .5; this.events.push({ type: 'capsize', boat: s.i }); }
-        this.events.push({ type: 'smash', boat: a.i, other: b.i });
+      if (closing > SMASH && this.clock > 8 && ![a, b].some((s) => s.capsized || s.finish || s.safe > 0)) { // a real crash: the crew at fault swims and has to shake. The crowd at the start only bumps
+        const { boat: guilty, rule } = this.giveWay(a, b), free = guilty === a ? b : a, sx = (free.x - guilty.x), sz = (free.z - guilty.z);
+        this.tip(guilty, -(Math.sign(Math.cos(guilty.h) * sx - Math.sin(guilty.h) * sz) || 1), 'fault');
+        free.safe = Math.max(free.safe, 2.5); free.heelV *= .3; free.v *= .9; free.hit = this.t; // in the right: shaken, but sails on
+        this.events.push({ type: 'smash', boat: guilty.i, other: free.i, rule });
       }
       const k = (TOUCH - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
       for (const s of [a, b]) { if (this.t - (s.hit ?? -9) > 2.5) { s.v *= .8; s.heelV += (this.random() - .5) * 1.2; if (s === a) this.events.push({ type: 'bump', boat: a.i, other: b.i }); s.hit = this.t; } }
     }
     for (const b of this.boats) for (const g of this.gates) for (const [x, z] of g.posts) {
-      const dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz) || .01;
-      if (d < 3.6) { b.x = x + dx / d * 3.6; b.z = z + dz / d * 3.6; 
-        // slide around the post instead of sticking to it
-        const tx = -dz / d, tz = dx / d, way = -Math.sin(b.h) * tx - Math.cos(b.h) * tz >= 0 ? 1 : -1;
-        b.x += tx * way * 2.5 * dt; b.z += tz * way * 2.5 * dt;
-        if (this.t - (b.postHit ?? -9) > 2.5) { b.v *= .7; this.events.push({ type: 'bump', boat: b.i }); b.postHit = this.t; } }
+      const fx = -Math.sin(b.h), fz = -Math.cos(b.h), dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz) || .01, bow = Math.hypot(dx + fx * 3.6, dz + fz * 3.6);
+      if (d >= 3.6 && bow >= 2.2) continue;
+      // into a pillar of a gate: over she goes. The buoys of the start line give way
+      if (!g.start && !b.capsized && !b.finish && b.safe <= 0 && this.clock > 0 && Math.abs(b.v) > 2) {
+        this.tip(b, Math.sign(Math.cos(b.h) * dx - Math.sin(b.h) * dz) || 1, 'post'); this.events.push({ type: 'post', boat: b.i });
+      }
+      const least = d < 3.6 ? 3.6 : d + (2.2 - bow); b.x = x + dx / d * least; b.z = z + dz / d * least;
+      // slide around the post instead of sticking to it
+      const tx = -dz / d, tz = dx / d, way = fx * tx + fz * tz >= 0 ? 1 : -1;
+      b.x += tx * way * 2.5 * dt; b.z += tz * way * 2.5 * dt;
+      if (this.t - (b.postHit ?? -9) > 2.5) { if (!b.capsized) { b.v *= .7; this.events.push({ type: 'bump', boat: b.i }); } b.postHit = this.t; }
     }
+  }
+
+  // Does the straight way from a to b lead backwards through gate g? Then the point beside a post to go around first, else null.
+  around(g, ax, az, bx, bz, b) {
+    if (!g || g.start) return null;
+    const p = this.past(g, ax, az), q = this.past(g, bx, bz); if (p <= 0 || q >= 0) return null;
+    const l = this.beside(g, ax, az), m = this.beside(g, bx, bz), at = l + (m - l) * p / (p - q); if (Math.abs(at) > g.half + 8) return null;
+    const point = (s) => [g.x + g.side[0] * s * (g.half + 12) + g.normal[0] * 11, g.z + g.side[1] * s * (g.half + 12) + g.normal[1] * 11], // out behind the pillar, not hard against it
+       cost = (s) => { const [x, z] = point(s); return Math.hypot(x - ax, z - az) + Math.hypot(x - bx, z - bz); };
+    let s = cost(1) < cost(-1) ? 1 : -1;
+    if (b) { if (b.turnAt !== g) { b.turnAt = g; b.turnSide = Math.abs(l) > g.half * .5 ? Math.sign(l) : s; } s = b.turnSide; } // whoever has chosen a side sticks to it
+    return point(s);
+  }
+  // Where to go next so that the gate counts: around a post, to the near side of the gate, or through it.
+  aim(b, lateral = 0) {
+    const g = this.gates[b.gate], last = this.gates[b.gate - 1], along = this.past(g, b.x, b.z), across = this.beside(g, b.x, b.z), at = (n, s) => [g.x + g.normal[0] * n + g.side[0] * s, g.z + g.normal[1] * n + g.side[1] * s];
+    if (g.start) return along > -1 ? at(-26, lateral) : at(5, lateral);
+    let near = at(-28, clamp(across, -g.half + 8, g.half - 8));
+    if (along <= -1) { // a curve that swings onto the axis of the gate bit by bit: turn wider than the straight way, the more the further off line
+      near = at(5, lateral); const h = this.headingTo(b, ...near), far = Math.hypot(near[0] - b.x, near[1] - b.z), skew = wrap(h - g.heading);
+      const off = wrap(this.windHeading - h); let swing = h + clamp(skew * .8, -55 * DEG, 55 * DEG) * smooth(12, 30, far) * (1 - smooth(120, 200, far));
+      if (Math.abs(off) < 50 * DEG) swing = h; else if (wrap(this.windHeading - swing) * Math.sign(off) < 50 * DEG && Math.abs(wrap(swing - h)) < PI / 2 && Math.abs(wrap(this.windHeading - swing)) < 120 * DEG) swing = this.windHeading - Math.sign(off) * 50 * DEG; // never into the wind
+      near = [b.x - Math.sin(swing) * far, b.z - Math.cos(swing) * far];
+    }
+    return this.around(last, b.x, b.z, ...near, b) ?? (along > 0 ? this.around(g, b.x, b.z, ...near, b) : null) ?? near;
+  }
+  // The same as points for the map: from the boat to the middle of the next gate, and on from there to the one after it.
+  track(b) {
+    const g = this.gates[b.gate], n = this.gates[b.gate + 1], last = this.gates[b.gate - 1]; if (!g) return { now: [], then: [] };
+    const now = [[b.x, b.z]], front = [g.x - g.normal[0] * 14, g.z - g.normal[1] * 14], wrong = this.past(g, b.x, b.z) > 0, goal = wrong ? front : [g.x, g.z];
+    for (const q of [last, g]) { const w = this.around(q, ...now.at(-1), ...goal, q === g || !last || last.start ? null : b); if (w && !g.start) now.push(w); }
+    if (wrong) now.push(front); now.push([g.x, g.z]);
+    if (!n) return { now, then: [] };
+    const out = [g.x + g.normal[0] * 10, g.z + g.normal[1] * 10], w = this.around(g, ...out, n.x, n.z);
+    return { now, then: w ? [[g.x, g.z], out, w, [w[0] - g.normal[0] * 14, w[1] - g.normal[1] * 14], [n.x, n.z]] : [[g.x, g.z], [n.x, n.z]] };
   }
 
   headingTo(b, x, z) { return Math.atan2(-(x - b.x), -(z - b.z)); }
@@ -347,21 +436,21 @@ export class Race {
       const d = b.going ? 8 : -260, s = b.going ? b.lane * .7 : b.lane; // ahead of and beside the middle of the line
       tx = g.x + g.normal[0] * d + g.side[0] * s; tz = g.z + g.normal[1] * d + g.side[1] * s;
     } else {
-      const across = (b.x - g.x) * g.side[0] + (b.z - g.z) * g.side[1], along = (b.x - g.x) * g.normal[0] + (b.z - g.z) * g.normal[1];
-      const lateral = clamp(across, b.aim - 5.4, b.aim + 5.4);
-      // aim just through it; when beside it, first back up to the near side
-      const ahead = Math.abs(across) > g.half - 3 && Math.abs(along) < 22 ? (g.start ? -26 : along < 0 ? -26 : 26) : g.start ? 5 : along < 0 ? 5 : -5;
-      tx = g.x + g.side[0] * lateral + g.normal[0] * ahead; tz = g.z + g.side[1] * lateral + g.normal[1] * ahead;
+      const across = this.beside(g, b.x, b.z); [tx, tz] = this.aim(b, clamp(across, b.aim - 5.4, b.aim + 5.4));
     }
     const direct = this.headingTo(b, tx, tz), off = wrap(this.windHeading - direct), dist = Math.hypot(tx - b.x, tz - b.z);
     // too close to the wind, or straight downwind, where a zigzag at a better angle is faster too
     const was = b.zigzag && b.zig > PI / 2;
-    const upwind = Math.abs(off) < 45 * DEG && dist > 6, run = !upwind && Math.abs(off) > (was ? 146 : 160) * DEG && dist > 45;
+    const upwind = Math.abs(off) < 45 * DEG && dist > 6, run = !upwind && !this.kind.deep && Math.abs(off) > (was ? 146 : 160) * DEG && dist > 45;
     b.zigzag = upwind || run; b.zig = (run ? 142 : 48) * DEG;
     if (!b.zigzag) { b.tack = Math.sign(off) || 1; return direct; }
     b.tackAge = (b.tackAge ?? 0) + 1;
     const c = this.course(b.x, b.z)[1], go = -b.tack; // wind from the left (+) carries you to the right
     const [, , c0, c1] = this.cfg.bounds;
+    if (upwind && dist > 25 && b.v > 5) { // a tack takes room: begin it so that the new course leads into the gate, not when already past that point
+      const x = b.x - Math.sin(b.h) * b.v * LEAD, z = b.z - Math.cos(b.h) * b.v * LEAD, then = wrap(this.windHeading - this.headingTo({ x, z }, tx, tz));
+      if (then * b.tack < -44 * DEG && Math.sign(wrap(this.windHeading - b.h)) === b.tack) b.tack = go;
+    }
     if ((b.tack > 0 && c > c1 - 40) || (b.tack < 0 && c < c0 + 40)) b.tack = go;
     return this.windHeading - b.tack * b.zig;
   }
@@ -379,7 +468,15 @@ export class Race {
       const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz), ahead = -Math.sin(b.h) * dx - Math.cos(b.h) * dz;
       if (o !== b && d < 14 && ahead > -3) s -= Math.sign(Math.cos(b.h) * dx - Math.sin(b.h) * dz || o.i - b.i) * (1 - d / 14) * .9;
     }
-    const g = this.gates[b.gate], wide = b.foil > .5 * this.kind.fly && g && Math.hypot(b.x - g.x, b.z - g.z) > 50 ? .6 : 1; // keep height in turns
+    const g = this.gates[b.gate];
+    if (this.clock > 0 && b.v > 3.5) for (const q of this.gates.slice(1)) { // and of the pillars: where will it cross the line of this gate?
+      const along = this.past(q, b.x, b.z), across = this.beside(q, b.x, b.z); if (Math.abs(along) > 60 || Math.abs(across) > 90) continue;
+      const vn = -Math.sin(b.h) * q.normal[0] - Math.cos(b.h) * q.normal[1], vs = -Math.sin(b.h) * q.side[0] - Math.cos(b.h) * q.side[1], run = -along / (Math.abs(vn) < .05 ? .05 * (Math.sign(vn) || 1) : vn); if (run < 0 || run > 10 + b.v * 1.7) continue;
+      const at = across + vs * run, gap = Math.abs(at) - q.half; if (Math.abs(gap) > CLEAR) continue;
+      const inside = q === g && along < 0 ? gap < 2 : gap < 0, right = (Math.cos(b.h) * q.side[0] - Math.sin(b.h) * q.side[1]) * (Math.sign(at) || 1); // is the ship's right the way outwards?
+      const turn = Math.sign(right || 1) * (inside ? -1 : 1), k = 1 - Math.max(0, Math.abs(gap) - CLEAR * .5) / CLEAR; s = lerp(s, turn * 1.2, k);
+    }
+    const wide = b.foil > .5 * this.kind.fly && g && Math.hypot(b.x - g.x, b.z - g.z) > 50 && Math.abs(wrap(b.route - b.h)) < 40 * DEG ? .6 : 1; // keep height in turns
     return clamp(s, -wide, wide);
   }
   // Angle to the wind on the straight line from gate i to the next one.

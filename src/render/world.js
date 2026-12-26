@@ -1,3 +1,4 @@
+import { gustForce } from '../sim/race.js';
 import * as THREE from 'three';
 import { START_HALF } from '../sim/courses.js';
 import { makeWaves, WAVES_GLSL, TRAVEL } from './waves.js';
@@ -25,13 +26,15 @@ export function makeView(canvas) {
   function paint(b) {
     const { race, ocean: { paint: u } } = world, g = race.gates[b.gate];
     u.uBox.value.set(...race.cfg.bounds);
+    const { gusts, shapes } = world.ocean, near = race.gusts.map((q) => [Math.hypot(q.x - b.x, q.z - b.z) - q.r, q]).sort((p, q) => p[0] - q[0]); // the ones closest to this boat
+    gusts.forEach((v, i) => { const q = near[i]?.[1]; if (q) { v.set(q.x, q.z, q.r, gustForce(q) * Math.min(1, .15 + q.k * 1.35)); shapes[i].set(...q.p, q.long); } else v.w = 0; });
     u.uStart.value.set(race.clock < 0 ? 1 : b.gate === 0 || race.clock < 6 ? 2 : 0, START_HALF, ...race.gates[0].normal);
     if (g && !g.start) { u.uGate.value.set(g.x, g.z, ...g.side); u.uGateInfo.value.set(g.half, g.finish ? 2 : 1); } else u.uGateInfo.value.set(0, 0);
   }
   return { waves, travel: TRAVEL, renderer, see: (i) => world.look[i].see, tag: (i) => world.look[i].tag, after: (i) => world.look[i].after,
     load(race, colors) {
       dispose();
-      const look = themeStyle(race.cfg.theme, race.cfg.look), style = { ...look, fogDist: look.fogDist * Math.max(1, race.cfg.spread ?? 1) }, shared = sharedUniforms(style), scene = new THREE.Scene();
+      const look = themeStyle(race.cfg.theme, race.cfg.look), style = { ...look, fogDist: look.fogDist * Math.min(2.6, Math.max(1, race.cfg.spread ?? 1)) }, shared = sharedUniforms(style), scene = new THREE.Scene();
       waves.set(race.cfg.sea); const kind = race.kind, body = LOOKS[kind.id], single = kind.hulls === 1;
       const ocean = makeOcean(style, shared, waves, { wake: 13, gusts: true, hull: body.wet, boats: colors.length }), spray = makeSpray(style, shared, 700 * colors.length), wind = makeWind(style, shared, TRAVEL, 5 * colors.length);
       const boats = colors.map((color, i) => makeBoat(style, shared, color, i, kind.id)), trails = makeTrails(style, shared, waves, WAVES_GLSL, colors.length, body.wet);
@@ -90,7 +93,6 @@ export function makeView(canvas) {
         // hard turns throw a wall of water to the outside
         const carve = Math.max(0, Math.abs(b.steer) - .25) * b.v; for (let n = many(carve * 13); n > 0; n--) drop(-3 - R() * 3, -Math.sign(b.steer) * world.body.wet, -Math.sign(b.steer) * (3 + R() * 6), b.v * (.2 + R() * .4), 1.5 + R() * (2 + Math.abs(b.steer) * 4.5), .1 + R() * R() * .4);
       });
-      race.gusts.forEach((g, i) => world.ocean.gusts[i]?.set(g.x, g.z, g.r, Math.min(1, g.age / 3) * Math.min(1, g.k * 2.6)));
       const seen = views.map((s) => s.see);
       world.trails.step(seen); spray.step(dt); world.course.step(t);
       world.wind.step(dt, seen, .6 + race.cfg.wind / 14, Math.atan2(Math.cos(race.windHeading), Math.sin(race.windHeading)));
@@ -128,7 +130,7 @@ export function makeView(canvas) {
         // a rival between the camera and your boat would block the view: leave it out here
         world.look.forEach(({ see: o }, j) => { const dx = o.x - cam.position.x, dz = o.z - cam.position.z, depth = -dx * sn - dz * cs;
           world.bows[j].mesh.visible = world.boats[j].root.visible = wide || j === i || depth < -8 || depth > 19 || Math.abs(dx * cs - dz * sn) > 13; });
-        world.ocean.center(b.x, b.z); world.course.view(b.gate); paint(b);
+        world.ocean.center(b.x, b.z); { const g = world.race.gates[b.gate]; world.course.view(b.gate, !!g && !g.start && world.race.past(g, b.x, b.z) > 1); } paint(b);
         world.air.scale.value = world.spray.scale.value = h * ratio / (2 * Math.tan(cam.fov * Math.PI / 360));
         renderer.clear(); renderer.render(world.scene, cam);
         // where the next gate is on this screen, for the label
