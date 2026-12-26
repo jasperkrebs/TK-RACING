@@ -11,7 +11,6 @@ import { makeCourse } from './course.js';
 import { makeAir, makeBowWave, makeSpray, makeTrails, makeWind } from './effects.js';
 
 THREE.ColorManagement.enabled = false;
-const UP = new THREE.Vector3(0, 1, 0), TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.12), turned = new THREE.Quaternion(), wrapped = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const MAX_PIXELS = 1920 * 1080 * 2;
 
 // Draws a race on one canvas as one tall view per boat.
@@ -29,7 +28,7 @@ export function makeView(canvas) {
     u.uStart.value.set(race.clock < 0 ? 1 : b.gate === 0 || race.clock < 6 ? 2 : 0, START_HALF, ...race.gates[0].normal);
     if (g && !g.start) { u.uGate.value.set(g.x, g.z, ...g.side); u.uGateInfo.value.set(g.half, g.finish ? 2 : 1); } else u.uGateInfo.value.set(0, 0);
   }
-  return { arrow: true, waves, travel: TRAVEL, renderer, see: (i) => world.look[i].see, tag: (i) => world.look[i].tag, after: (i) => world.look[i].after,
+  return { waves, travel: TRAVEL, renderer, see: (i) => world.look[i].see, tag: (i) => world.look[i].tag, after: (i) => world.look[i].after,
     load(race, colors) {
       dispose();
       const look = themeStyle(race.cfg.theme, race.cfg.look), style = { ...look, fogDist: look.fogDist * Math.max(1, race.cfg.spread ?? 1) }, shared = sharedUniforms(style), scene = new THREE.Scene();
@@ -38,15 +37,12 @@ export function makeView(canvas) {
       const boats = colors.map((color, i) => makeBoat(style, shared, color, i, kind.id)), trails = makeTrails(style, shared, waves, WAVES_GLSL, colors.length, body.wet);
       const bows = colors.map(() => makeBowWave(style, shared, waves, WAVES_GLSL, single ? .15 + body.wet * .25 : body.wet, single)), course = makeCourse(style, shared, race, waves.height);
       scene.add(makeSky(style, shared, true), ocean.mesh, trails.mesh, spray.mesh, wind.group, course.group, ...boats.map((b) => b.root), ...bows.map((b) => b.mesh));
-      // the red arrow above your boat: it turns towards the next gate, straight as the gull flies
-      const air = makeAir(style, shared, [race.to[0] * race.cfg.wind * .5, race.to[1] * race.cfg.wind * .5]), arrow = new THREE.Group();
-      const block = (pts, deep) => { const tip = new THREE.Shape(); [...pts, ...pts.slice(1).reverse().map(([x, y]) => [-x, y])].forEach((p, k) => tip[k ? 'lineTo' : 'moveTo'](...p)); return new THREE.ExtrudeGeometry(tip, { depth: deep, bevelEnabled: false }).translate(0, 0, -deep / 2).rotateX(-Math.PI / 2); };
-      arrow.add(new THREE.Mesh(block([[0, 1.35], [1, .1], [.42, .1], [.42, -1.2]], .3), [new THREE.MeshBasicMaterial({ color: '#e63a22' }), new THREE.MeshBasicMaterial({ color: '#9c2417' })]), new THREE.Mesh(block([[0, 1.53], [1.27, -.02], [.54, -.02], [.54, -1.32]], .5), new THREE.MeshBasicMaterial({ color: style.ink, side: THREE.BackSide })));
-      scene.add(air.mesh, arrow);
+      const air = makeAir(style, shared, [race.to[0] * race.cfg.wind * .5, race.to[1] * race.cfg.wind * .5]);
+      scene.add(air.mesh);
       let great = null;
       if (race.cfg.greatWave) { great = makeGreatWave(style, shared); const [x, z] = race.world(race.cfg.bounds[1] + 130, race.cfg.bounds[2] * .5);
         great.position.set(x, -1.6, z); great.rotation.y = race.upHeading + .06; scene.add(great); }
-      world = { race, body, shared, scene, ocean, spray, wind, boats, trails, course, great, bows, air, arrow,
+      world = { race, body, shared, scene, ocean, spray, wind, boats, trails, course, great, bows, air,
         look: race.boats.map((b) => ({ h: b.h, y: 0, vy: 0, pitch: 0, vp: 0, fill: 0, vf: 0, acc: 0, back: 0, shake: 0, pulse: 0, air: 0, ring: 9, rush: 0, see: {} })) };
     },
     // part: how far we are between the last two steps of the race (0..1)
@@ -133,10 +129,6 @@ export function makeView(canvas) {
         world.look.forEach(({ see: o }, j) => { const dx = o.x - cam.position.x, dz = o.z - cam.position.z, depth = -dx * sn - dz * cs;
           world.bows[j].mesh.visible = world.boats[j].root.visible = wide || j === i || depth < -8 || depth > 19 || Math.abs(dx * cs - dz * sn) > 13; });
         world.ocean.center(b.x, b.z); world.course.view(b.gate); paint(b);
-        const goal = world.race.gates[b.gate], { arrow } = world; arrow.visible = this.arrow && !wide && !!goal && !b.finish;
-        if (arrow.visible) { arrow.position.set(0, Math.tan(cam.fov * Math.PI / 360) * 12 * .6, -12).applyMatrix4(cam.matrixWorld);
-          const way = Math.atan2(-(goal.x - b.x), -(goal.z - b.z)); s.way = s.way === undefined ? way : s.way + wrapped(way - s.way) * .14; // glides over to the next gate
-          arrow.quaternion.copy(cam.quaternion).multiply(TILT).multiply(turned.setFromAxisAngle(UP, s.way - s.h)); arrow.scale.setScalar(Math.min(1, cam.aspect / .55) * (.74 + .035 * Math.sin(world.race.t * 5))); }
         world.air.scale.value = world.spray.scale.value = h * ratio / (2 * Math.tan(cam.fov * Math.PI / 360));
         renderer.clear(); renderer.render(world.scene, cam);
         // where the next gate is on this screen, for the label

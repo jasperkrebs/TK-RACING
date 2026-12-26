@@ -21,10 +21,6 @@ let course = 0, weather = null, spin = null; // the course of this race, where t
 const nextTheme = themeDraw(), lobbyTheme = themeDraw(); let theme = 'japan';   // every race is somewhere else; nobody gets to choose where
 let spread = 1; try { spread = num(parseFloat(localStorage.getItem('tk-spread')), SPREAD.min, SPREAD.max, 1); } catch { /* storage blocked */ }
 let kind = 'nacra17'; try { kind = boatClass(localStorage.getItem('tk-boat')).id; } catch { /* storage blocked */ } // the class everyone sails
-let arrow = true; try { arrow = localStorage.getItem('tk-arrow') !== '0'; } catch { /* storage blocked */ } // the red arrow above the boats
-view.arrow = arrow;
-function setArrow(on) { arrow = view.arrow = on; try { localStorage.setItem('tk-arrow', on ? '1' : '0'); } catch { /* storage blocked */ } paint(); }
-const arrowText = () => arrow ? L('Red arrow: on', 'Roter Pfeil: an') : L('Red arrow: off', 'Roter Pfeil: aus');
 const spreadText = () => L(`Distance between gates: about ${metres()} m`, `Abstand der Tore: etwa ${metres()} m`);
 const metres = () => Math.round(COURSES.reduce((sum, _, i) => sum + legLength(i, spread), 0) / COURSES.length / 10) * 10;
 
@@ -117,7 +113,7 @@ addEventListener('keydown', (e) => {
   if (e.target.id === 'spread') return; // the arrows move the slider
   if (e.key.startsWith('Arrow') || (e.key === ' ' && phase === 'sail')) e.preventDefault();
   if (!e.repeat) { down.add(e.key.toLowerCase()); const k = players.get(KEYS); if (e.key === ' ' && k) k.input.shakes++; if (e.key === 'e' && k) k.input.front = !k.input.front;
-    if (e.key === 'm') sound.mute(); if (e.key === 'p') setArrow(!arrow); if (e.key === 'f') fullscreen(); if (e.key === 'Escape' && phase === 'sail') go('lobby'); }
+    if (e.key === 'm') sound.mute(); if (e.key === 'f') fullscreen(); if (e.key === 'Escape' && phase === 'sail') go('lobby'); }
 });
 addEventListener('keyup', (e) => down.delete(e.key.toLowerCase())); addEventListener('blur', () => down.clear());
 function readKeys(dt) {
@@ -128,7 +124,7 @@ function readKeys(dt) {
 const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {});
 
 // ---------- game flow
-const newRace = () => { race = new Race({ ...makeRace(course, ...(weather ?? [2, 2]), spread), theme, boat: kind }, { travel: view.travel, height: view.waves.height, teams }); view.load(race, TEAMS.slice(0, teams).map((t) => t.color)); document.body.style.setProperty('--n', teams); };
+const newRace = () => { race = new Race({ ...makeRace(course, ...(weather ?? [2, 2]), spread), theme, boat: kind }, { travel: view.travel, height: view.waves.height, teams }); view.load(race, TEAMS.slice(0, teams).map((t) => t.color)); document.body.style.setProperty('--n', teams); document.body.classList.toggle('even', teams % 2 === 0); };
 const plans = COURSES.map((_, i) => new Race({ ...makeRace(i, 0, 0), gusts: 0 }, { travel: view.travel, teams: 1 })); // for the little maps
 function demo() { theme = lobbyTheme(); course = Math.floor(Math.random() * COURSES.length); const k = 1 + Math.floor(Math.random() * 3); weather = [k, k]; newRace(); race.clock = -8; }
 function pickBoat(id) { if (phase !== 'lobby' || id === kind) return; kind = boatClass(id).id; try { localStorage.setItem('tk-boat', kind); } catch { /* storage blocked */ } newRace(); race.clock = -8; paint(); }
@@ -228,7 +224,7 @@ function hud(t) {
     if (g) {
       const dist = Math.round(Math.hypot(b.x - g.x, b.z - g.z) / 5) * 5, name = g.start ? L('Start', 'Start') : g.finish ? L('Finish', 'Ziel') : `${L('Gate', 'Tor')} ${b.gate}/${race.gates.length - 1}`;
       set(h.dist, race.clock < 0 ? lineTiming(b) : `${name} · ${dist} m`);
-      const tag = view.tag(i); h.tag.hidden = !tag || (!arrow && !tag.seen);
+      const tag = view.tag(i); h.tag.hidden = !tag;
       if (tag) { h.tag.className = `tag next1${tag.seen ? '' : tag.side > 0 ? ' right' : ' left'}${g.finish ? ' gold' : ''}`; h.tag.style.left = tag.seen ? `${clamp(tag.x, .17, .66) * 100}%` : ''; h.tag.style.top = tag.seen ? `${clamp(tag.y, .31, .34) * 100}%` : '';
         set(h.tagN, tag.seen ? name : tag.side > 0 ? `${name} ▶` : `◀ ${name}`); set(h.tagD, `${dist} m`); }
     }
@@ -274,32 +270,37 @@ function drawMap(cv, r) {
 function drawRadar(ui, r, me) {
   const cv = ui.map, b = view.see(me), size = Math.round(cv.clientWidth * 2); if (!size || b.x === undefined) return;
   if (cv.width !== size) cv.width = cv.height = size;
-  const x = cv.getContext('2d'), R = size / 2, g = r.gates[b.gate], n = r.gates[b.gate + 1], from = r.gates[b.gate - 1], sn = Math.sin(b.h), cs = Math.cos(b.h);
-  // one scale for a whole leg, so that you see the gate come closer
-  const far = g ? Math.max(130, Math.hypot(b.x - g.x, b.z - g.z), from ? Math.hypot(from.x - g.x, from.z - g.z) : 0) * 1.3 : 260; ui.range = ui.range ? ui.range + (far - ui.range) * .08 : far;
+  const x = cv.getContext('2d'), m = size * clamp(Math.pow(230 / cv.clientWidth, .75), .85, 1.6), R = size / 2, g = r.gates[b.gate], n = r.gates[b.gate + 1], from = r.gates[b.gate - 1], sn = Math.sin(b.h), cs = Math.cos(b.h);
+  // m sizes the symbols: on a small map they take up a larger share, so that they stay readable
+  // one scale for a whole leg, so that you see the gate come closer; wide enough to show the gate after it too, unless that is very far off
+  const to = (q) => Math.hypot(b.x - q.x, b.z - q.z), leg = g ? Math.max(to(g), from ? Math.hypot(from.x - g.x, from.z - g.z) : 0) : 0, far = g ? Math.max(130, leg * 1.2, n ? Math.min(to(n) * 1.12, leg * 1.7) : 0) : 260; ui.range = ui.range ? ui.range + (far - ui.range) * .08 : far;
   const k = R / ui.range, P = (px, pz) => { const dx = px - b.x, dz = pz - b.z; return [R + (dx * cs - dz * sn) * k, R + (dx * sn + dz * cs) * k]; };
   const shape = (pts, fill) => { x.beginPath(); for (const p of pts) x.lineTo(...P(...p)); x.closePath(); x.fillStyle = fill; x.fill(); };
-  const gate = (q, colour, lw) => { let [p, o] = q.posts.map((v) => P(...v)); const mx = (p[0] + o[0]) / 2, my = (p[1] + o[1]) / 2, half = Math.hypot(p[0] - o[0], p[1] - o[1]) / 2, grow = Math.max(1, size * .11 / half);
+  const gate = (q, colour, lw) => { let [p, o] = q.posts.map((v) => P(...v)); const mx = (p[0] + o[0]) / 2, my = (p[1] + o[1]) / 2, half = Math.hypot(p[0] - o[0], p[1] - o[1]) / 2, grow = Math.max(1, m * .034 / half);
     [p, o] = [p, o].map(([a, c]) => [mx + (a - mx) * grow, my + (c - my) * grow]);
-    for (const [c, l] of [['#14243d', lw + size * .018], [colour, lw]]) { x.strokeStyle = c; x.lineWidth = l; x.beginPath(); x.moveTo(...p); x.lineTo(...o); x.stroke(); } };
-  const badge = (q, i, colour, ink, s) => { let [px, py] = P(q.x, q.z); const d = Math.hypot(px - R, py - R), max = R - s * 1.15; if (d > max) { px = R + (px - R) * max / d; py = R + (py - R) * max / d; } // too far away: it waits at the rim
-    x.beginPath(); x.arc(px, py, s, 0, 7); x.fillStyle = colour; x.fill(); x.strokeStyle = '#14243d'; x.lineWidth = size * .012; x.stroke();
-    x.fillStyle = ink; x.font = `800 ${s * 1.35}px "Shippori Mincho B1",Georgia,serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(q.start ? 'S' : q.finish ? L('F', 'Z') : i, px, py + s * .08); };
+    for (const [c, l] of [['#14243d', lw + m * .01], [colour, lw]]) { x.strokeStyle = c; x.lineWidth = l; x.beginPath(); x.moveTo(...p); x.lineTo(...o); x.stroke(); } };
+  // the number stands beside its gate, on the far side from your boat; a gate beyond the map is a small pointer at the rim
+  const label = (q, i, colour, s) => { let [px, py] = P(q.x, q.z); const d = Math.hypot(px - R, py - R) || 1, ux = (px - R) / d, uy = (py - R) / d, edge = R - m * .02;
+    if (d > edge) { x.beginPath(); for (const [f, c] of [[0, 0], [-.05, .032], [-.05, -.032]]) x.lineTo(R + ux * (edge + f * m) - uy * c * m, R + uy * (edge + f * m) + ux * c * m); x.closePath(); x.fillStyle = colour; x.fill(); }
+    const at = d > edge - s * 1.6 ? Math.min(d, edge) - s * 1.5 : d + s * 1.15; px = R + ux * at; py = R + uy * at;
+    x.font = `800 ${s * 1.5}px "Shippori Mincho B1",Georgia,serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; const text = q.start ? L('Start', 'Start') : q.finish ? L('Finish', 'Ziel') : i;
+    x.strokeStyle = '#fffaf0'; x.lineWidth = s * .5; x.strokeText(text, px, py); x.fillStyle = colour; x.fillText(text, px, py); };
   x.setLineDash([]); x.lineCap = 'round'; x.fillStyle = '#6d929b'; x.fillRect(0, 0, size, size);
   const [u0, u1, c0, c1] = r.cfg.bounds; shape([[u0, c0], [u0, c1], [u1, c1], [u1, c0]].map((p) => r.world(...p)), '#b5d0cf');
   if (r.clock < 0) { const s = r.gates[0], at = (a, c) => [s.normal[0] * a + s.side[0] * c, s.normal[1] * a + s.side[1] * c].map((v, i) => v + (i ? s.z : s.x)); shape([at(0, -90), at(0, 90), at(-120, 90), at(-120, -90)], '#7fb48c'); }
   const [tx, ty] = [r.to[0] * cs - r.to[1] * sn, r.to[0] * sn + r.to[1] * cs]; x.fillStyle = '#2f63914d'; // gusts, as they lie on the water
   for (const q of r.gusts) { x.beginPath(); x.ellipse(...P(q.x, q.z), q.r * 1.36 * k, q.r * .85 * k, Math.atan2(ty, tx), 0, 7); x.fill(); }
-  r.gates.forEach((q, i) => { if (i > b.gate + 1 && !(g && q.x === g.x && q.z === g.z) && !(q.x === n.x && q.z === n.z)) { x.beginPath(); x.arc(...P(q.x, q.z), size * .016, 0, 7); x.fillStyle = '#5f7c84'; x.fill(); } });
+  r.gates.forEach((q, i) => { if (i > b.gate + 1 && !(g && q.x === g.x && q.z === g.z) && !(q.x === n.x && q.z === n.z)) { x.beginPath(); x.arc(...P(q.x, q.z), m * .01, 0, 7); x.fillStyle = '#5f7c84'; x.fill(); } });
   if (g) {
-    if (n) { x.strokeStyle = '#c26a3c'; x.lineWidth = size * .012; x.setLineDash([size * .02, size * .03]); x.beginPath(); x.moveTo(...P(g.x, g.z)); x.lineTo(...P(n.x, n.z)); x.stroke(); }
-    x.setLineDash([size * .045, size * .05]); for (const [c, l] of [['#fffaf0', .05], ['#cf3f2a', .028]]) { x.strokeStyle = c; x.lineWidth = size * l; x.beginPath(); x.moveTo(R, R); x.lineTo(...P(g.x, g.z)); x.stroke(); } x.setLineDash([]); // straight to the next gate; how to get there is up to you
-    if (n) { gate(n, n.finish ? '#e0a030' : '#e8a184', size * .02); badge(n, b.gate + 1, n.finish ? '#e0a030' : '#e8a184', '#14243d', size * .066); }
-    gate(g, g.finish ? '#e0a030' : '#cf3f2a', size * .035); badge(g, b.gate, g.finish ? '#e0a030' : '#cf3f2a', g.finish ? '#14243d' : '#fff', size * .092);
+    if (n) { x.strokeStyle = '#c26a3c'; x.lineWidth = m * .007; x.setLineDash([m * .012, m * .02]); x.beginPath(); x.moveTo(...P(g.x, g.z)); x.lineTo(...P(n.x, n.z)); x.stroke(); }
+    x.setLineDash([m * .026, m * .026]); for (const [c, l] of [['#fffaf0', .022], ['#cf3f2a', .012]]) { x.strokeStyle = c; x.lineWidth = m * l; x.beginPath(); x.moveTo(R, R); x.lineTo(...P(g.x, g.z)); x.stroke(); } x.setLineDash([]); // straight to the next gate; how to get there is up to you
+    if (n) { gate(n, n.finish ? '#e0a030' : '#e07a4a', m * .012); label(n, b.gate + 1, n.finish ? '#9a6a10' : '#b8531f', m * .034); }
+    gate(g, g.finish ? '#e0a030' : '#cf3f2a', m * .018); label(g, b.gate, g.finish ? '#9a6a10' : '#cf3f2a', m * .046);
   }
-  for (const o of r.boats) if (o.i !== me) { const q = view.see(o.i); x.beginPath(); x.arc(...P(q.x, q.z), size * .028, 0, 7); x.fillStyle = TEAMS[o.i].color; x.fill(); x.strokeStyle = '#efe5c9'; x.lineWidth = size * .01; x.stroke(); }
-  const s = size * .06; x.beginPath(); x.moveTo(R, R - s * 1.5); x.quadraticCurveTo(R + s * 1.1, R, R + s * .6, R + s); x.lineTo(R - s * .6, R + s); x.quadraticCurveTo(R - s * 1.1, R, R, R - s * 1.5); // your boat, always in the middle
-  x.fillStyle = TEAMS[me].color; x.fill(); x.strokeStyle = '#efe5c9'; x.lineWidth = size * .016; x.stroke();
+  for (const o of r.boats) if (o.i !== me) { const q = view.see(o.i); x.beginPath(); x.arc(...P(q.x, q.z), m * .016, 0, 7); x.fillStyle = TEAMS[o.i].color; x.fill(); x.strokeStyle = '#efe5c9'; x.lineWidth = m * .006; x.stroke(); }
+  const s = m * .03; x.beginPath(); x.moveTo(R, R - s * 1.5); x.quadraticCurveTo(R + s * 1.1, R, R + s * .6, R + s); x.lineTo(R - s * .6, R + s); x.quadraticCurveTo(R - s * 1.1, R, R, R - s * 1.5); // your boat, always in the middle
+  x.fillStyle = TEAMS[me].color; x.fill(); // smaller than life on the water, so that the course stays readable
+  x.strokeStyle = '#efe5c9'; x.lineWidth = m * .009; x.stroke();
 }
 
 // ---------- lobby, intro and results
@@ -323,12 +324,11 @@ function paint() {
       <div class="acts"><button type="button" class="go" data-act="start">${L('Start the match', 'Los geht’s')}</button>
       <div class="count"><button type="button" data-teams="-1" aria-label="${L('Fewer boats', 'Weniger Boote')}" ${teams === 1 ? 'disabled' : ''}>−</button><b>${teams} ${teams === 1 ? L('boat', 'Boot') : L('boats', 'Boote')}</b><button type="button" data-teams="1" aria-label="${L('More boats', 'Mehr Boote')}" ${teams === MAX ? 'disabled' : ''}>+</button></div><button type="button" data-act="shuffle">${L('Shuffle teams', 'Teams mischen')}</button>
       <label class="spread"><span>${spreadText()}</span><input type="range" id="spread" min="${SPREAD.min}" max="${SPREAD.max}" step="${SPREAD.step}" value="${spread}"></label>
-      <button type="button" data-act="arrow" aria-pressed="${arrow}">${arrowText()}</button>
-      <button type="button" data-act="keys">${players.has(KEYS) ? L('Remove keyboard', 'Tastatur entfernen') : L('Add keyboard player', 'Tastatur mitspielen')}</button><small>F ${L('full screen', 'Vollbild')} · M ${L('sound', 'Ton')} · P ${L('arrow', 'Pfeil')}</small></div>`;
+      <button type="button" data-act="keys">${players.has(KEYS) ? L('Remove keyboard', 'Tastatur entfernen') : L('Add keyboard player', 'Tastatur mitspielen')}</button><small>F ${L('full screen', 'Vollbild')} · M ${L('sound', 'Ton')}</small></div>`;
     if (focused) $('spread').focus();
   } else if (phase === 'intro') {
     const s = seated(), k = s.filter((p) => p.ready || p.id === KEYS).length;
-    el.innerHTML = `<header><h1>${L('Race', 'Rennen')} ${round + 1} / ${ROUNDS} · <span class="place">${THEME_TEXT[theme]}</span></h1><button type="button" data-act="arrow" aria-pressed="${arrow}" style="margin-left:auto;margin-right:.8em">${arrowText()}</button><button type="button" data-act="lobby">${L('Back to lobby', 'Zur Lobby')}</button></header>
+    el.innerHTML = `<header><h1>${L('Race', 'Rennen')} ${round + 1} / ${ROUNDS} · <span class="place">${THEME_TEXT[theme]}</span></h1><button type="button" data-act="lobby">${L('Back to lobby', 'Zur Lobby')}</button></header>
       <div class="two"><div><h2>${L('1. Pick a course', '1. Kurs wählen')}</h2><div class="courses">${COURSES.map((c, i) => `<button type="button" data-course="${i}" aria-pressed="${i === course}"><canvas></canvas><b>${COURSE_TEXT[c.id][0]}</b><small>${COURSE_TEXT[c.id][1]}</small></button>`).join('')}</div></div>
       <div><h2>${L('2. Spin for the weather', '2. Wetter drehen')}</h2><div class="wheels">${wheelsHtml()}</div></div></div>
       <div class="row">${weather ? `<button type="button" class="go" data-act="sail">${L('Start now', 'Jetzt starten')}</button><button type="button" data-act="spin">${L('Spin again', 'Nochmal drehen')}</button><p>${L('Tap “Ready” on your phone. The race starts when everyone is ready.', 'Tippt auf dem Handy auf „Bereit“. Wenn alle bereit sind, geht es los.')} <b>${k}/${s.length}</b></p>`
@@ -346,7 +346,7 @@ document.addEventListener('click', (e) => {
   const plus = e.target.closest('[data-teams]'), gone = e.target.closest('[data-drop]');
   const k1 = e.target.closest('[data-kind]'); if (k1) return pickBoat(k1.dataset.kind);
   const c1 = e.target.closest('[data-course]'); if (c1) return pickCourse(+c1.dataset.course);
-  if (act === 'spin') return startSpin(); if (act === 'arrow') return setArrow(!arrow);
+  if (act === 'spin') return startSpin();
   if (plus) { autoTeams = false; setTeams(teams + +plus.dataset.teams); paint(); }
   else if (gone) drop(gone.dataset.drop);
   else if (act === 'start') startMatch(); else if (act === 'shuffle') shuffle(); else if (act === 'lobby' || act === 'sail') go(act); else if (act === 'next') next();
