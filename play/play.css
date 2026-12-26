@@ -15,10 +15,12 @@ input{font:inherit;font-size:24px;width:100%;height:58px;border:0;border-radius:
 [data-screen=wait] #wait{display:grid;align-content:center;gap:16px;overflow:auto;max-width:560px;margin:auto}
 #how{font-size:20px}.mode{font-size:16px;opacity:.85}
 #helm,#sail{touch-action:none}
-[data-screen=helm] #helm{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:10px}
+[data-screen=helm] #helm{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:10px}
 .top{font-size:18px}.hint{min-height:2.7em;display:grid;place-items:center;font-size:21px;font-weight:800}
 .hint.bad{background:var(--red);color:#fff;border-radius:16px;box-shadow:0 0 0 3px #fff}
-#wheel{width:100%;height:100%}
+#look{width:100%;height:100%;object-fit:contain}
+#cue{line-height:1.1}#cue b{display:block;font-size:34px;font-weight:800;white-space:nowrap}#cue span{font-size:20px}
+.turn[data-screen=helm]{background:#2f7d55;color:#fff}
 .slide{display:none;position:relative;height:104px;border:3px solid;border-radius:99px;touch-action:none;background:linear-gradient(90deg,#14243d66 0 20%,#0000 20% 80%,#14243d66 80%)}.touch .slide{display:block}.touch #lean{display:none}
 .slide::before,.slide::after{position:absolute;top:0;bottom:0;display:grid;align-items:center;font-size:26px;opacity:.7;pointer-events:none}.slide::before{content:"◀";left:18px}.slide::after{content:"▶";right:18px}
 .slide i{position:absolute;z-index:1;left:50%;top:9px;width:80px;height:80px;margin-left:-40px;border-radius:50%;background:var(--paper);border:5px solid var(--ink);pointer-events:none}

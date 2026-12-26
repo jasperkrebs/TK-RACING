@@ -92,11 +92,16 @@ function allReady() {
   const s = seated(); if (!s.length || !s.every((p) => p.ready || p.id === KEYS)) return;
   if (phase === 'intro') { if (weather) go('sail'); } else if (phase === 'results') next();
 }
+// What the helm sees around the boat, bow up: [angle to the right, metres] of the next gate, the one after it and the others.
+function lookout(b) {
+  const at = (q) => [short(-wrap(race.headingTo(b, q.x, q.z) - b.h)), Math.round(Math.hypot(q.x - b.x, q.z - b.z))], g = race.gates[b.gate], n = race.gates[b.gate + 1];
+  return { tw: short(b.rel), cue: b.cue ? [b.cue.in, b.cue.turn] : 0, g: g ? [...at(g), short(-wrap(g.heading - b.h)), g.start ? 0 : g.finish ? -1 : b.gate] : 0, a: n ? at(n) : 0, o: race.boats.filter((o) => o !== b && !o.finish).map((o) => [...at(o), o.i]) };
+}
 // During a race the small boat on the phones moves with the real one: a short message, 30 times a second.
 const short = (v) => Math.round(v * 1000) / 1000; let tick = 0; // numbered, so that a phone never shows an older picture after a newer one
 setInterval(() => {
   if (phase !== 'sail') return; tick++;
-  for (const p of players.values()) { const b = p.seat && p.conn?.open && race.boats[p.seat.boat]; if (b && here(p)) sendFast(p.conn, { t: 'b', n: tick, rel: short(b.awa), side: b.side, heel: short(b.heel), front: short(b.front), level: b.level > .6, drive: short(b.drive), luff: short(b.luff), cleans: b.cleans, edge: b.edge > .3, crashes: b.crashes, caught: b.drive > .85 }); }
+  for (const p of players.values()) { const b = p.seat && p.conn?.open && race.boats[p.seat.boat]; if (b && here(p)) sendFast(p.conn, { t: 'b', n: tick, ...(p.seat.role === 'helm' && lookout(b)), rel: short(b.awa), side: b.side, heel: short(b.heel), front: short(b.front), level: b.level > .6, drive: short(b.drive), luff: short(b.luff), cleans: b.cleans, edge: b.edge > .3, crashes: b.crashes, caught: b.drive > .85 }); }
 }, 33);
 setInterval(() => { // tell every phone what to show
   for (const p of players.values()) {
@@ -252,14 +257,15 @@ function hud(t) {
       set(h.dist, race.clock < 0 ? lineTiming(b) : `${name} · ${dist} m`);
       const tag = view.tag(i); h.tag.hidden = !tag;
       if (tag) { h.tag.className = `tag next1${tag.seen ? '' : tag.side > 0 ? ' right' : ' left'}${g.finish ? ' gold' : ''}`; h.tag.style.left = tag.seen ? `${clamp(tag.x, .17, .54) * 100}%` : ''; h.tag.style.top = tag.seen ? `${clamp(tag.y, .31, .34) * 100}%` : '';
-        set(h.tagN, tag.seen ? name : tag.side > 0 ? `${name} ▶` : `◀ ${name}`); set(h.tagD, `${dist} m${!g.start && race.past(g, b.x, b.z) > 2 ? ` · ${L('go around', 'außen herum')}` : ''}`); }
+        const c = b.cue; h.tag.classList.toggle('now', c?.in === 0); // green: turn, and you are on the way to the gate
+        set(h.tagN, c ? (c.in ? L(`Turn in ${c.in}`, `Wende in ${c.in}`) : c.turn > 0 ? L('TURN NOW ▶', 'JETZT DREHEN ▶') : L('◀ TURN NOW', '◀ JETZT DREHEN')) : tag.seen ? name : tag.side > 0 ? `${name} ▶` : `◀ ${name}`); set(h.tagD, `${c ? `${name} · ` : ''}${dist} m${!g.start && race.past(g, b.x, b.z) > 2 ? ` · ${L('go around', 'außen herum')}` : ''}`); }
     }
     h.v = (h.v ?? b.v) + (b.v - (h.v ?? b.v)) * .15; set(h.kn, `${Math.round(race.knots({ ...b, v: h.v }))} kn`);
     h.w = (h.w ?? b.wind) + (b.wind - (h.w ?? b.wind)) * .06; set(h.wind, `${Math.round(race.windKnots({ wind: h.w }))} kn`); // the wind at this boat: more in a gust, less in dirty air
     const turn = race.turning ?? 0; h.swing.style.left = `${50 - race.shift / SWING * 50}%`; h.turn.className = `turn${turn ? ' on' : ''}`; set(h.turn, turn > 0 ? L('◀ turns left', '◀ dreht links') : turn < 0 ? L('turns right ▶', 'dreht rechts ▶') : L('Wind', 'Wind')); h.mark.style.width = `${clamp(b.drive, .03, 1) * 100}%`; h.mark.style.background = b.drive > .85 ? '#3d7a5c' : b.drive > .45 ? '#e0a030' : '#cf3f2a';
     h.boom.setAttribute('transform', `rotate(${-b.boom * b.swing * DEG} 50 42)`);
     h.gust.hidden = !b.inGust; h.boost[0].style.setProperty('--lift', `${Math.min(1, b.foil / race.kind.fly) * 100}%`); h.boost[0].className = b.edge > .3 ? 'edge' : ''; h.boost[1].className = b.level > .6 ? 'on' : ''; h.boost[2].className = b.front > .05 && b.kite > .05 ? 'on' : b.front > .05 ? 'bad' : '';
-    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : flash[i] > t && hi !== 'shake' ? praise[i] : hi === 'shake' && b.smashed ? why[i] ?? HINTS.shake : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'giveway', 'around', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
+    const big = b.finish ? `${ordinal(b.finish)} · ${time(b.time)}` : flash[i] > t && hi !== 'shake' ? praise[i] : hi === 'shake' && b.smashed ? why[i] ?? HINTS.shake : ['shake', 'leanL', 'leanR', 'off', 'over', 'early', 'giveway', 'around', 'irons', 'front'].includes(hi) ? HINTS[hi] : !sailor && b.zigzag && !b.cue && b.gate > 0 && b.gate < 2 && race.clock > 0 && race.clock < 25 ? HINTS.zigzag : '';
     h.say.hidden = !big; set(h.text, big); if (big) h.after.hidden = true; h.say.classList.toggle('calm', !!b.finish || (flash[i] > t && big === praise[i] && !sour[i]) || big === HINTS.zigzag);
     h.bar.hidden = !b.capsized; h.bar.style.setProperty('--p', `${clamp(b.righting) * 100}%`);
     set(h.trim, ['flap', 'ok', 'level', 'shadow'].includes(hi) ? HINTS[hi] : L('Sail power', 'Segelkraft'));
@@ -294,20 +300,18 @@ function drawMap(cv, r) {
   x.strokeStyle = '#14243d'; x.lineWidth = w * .025; for (const g of r.gates) { x.beginPath(); for (const p of g.posts) x.lineTo(...P(...r.course(...p))); x.stroke(); }
   x.strokeStyle = '#cf3f2a'; x.lineWidth = w * .014; x.setLineDash([w * .03, w * .025]); x.beginPath(); r.gates.forEach((g, i) => x[i ? 'lineTo' : 'moveTo'](...P(g.u, g.c + (i % 2 ? 7 : -7)))); x.stroke();
 }
-// The smallest circle around all gates (close enough): start in the middle and step towards the furthest one.
-function around(gates) {
-  const pts = gates.flatMap((g) => g.posts); let [x, z] = [0, 1].map((i) => pts.reduce((sum, p) => sum + p[i], 0) / pts.length), r = 0;
-  for (let n = 1; n < 400; n++) { let f = pts[0]; r = 0; for (const p of pts) { const d = Math.hypot(p[0] - x, p[1] - z); if (d > r) { r = d; f = p; } } x += (f[0] - x) / (n + 1); z += (f[1] - z) / (n + 1); }
-  return { x, z, r };
-}
-// The round map in a race. It turns with the boat: up is where the bow points, so a gate on the left of the map is on your left.
+// The round map in a race. It never turns: the top gate is at the top, the bottom gate at the bottom, so the wind comes from above.
+// It shows your boat and the next gate, as close as the two allow, with some water around them for the gusts.
 function drawRadar(ui, r, me) {
   const cv = ui.map, b = view.see(me), size = Math.round(cv.clientWidth * 2); if (!size || b.x === undefined) return;
   if (cv.width !== size) cv.width = cv.height = size;
-  const x = cv.getContext('2d'), m = size * clamp(Math.pow(230 / cv.clientWidth, .75), .85, 1.6), R = size / 2, g = r.gates[b.gate], n = r.gates[b.gate + 1], from = r.gates[b.gate - 1], sn = Math.sin(b.h), cs = Math.cos(b.h);
+  const x = cv.getContext('2d'), m = size * clamp(Math.pow(230 / cv.clientWidth, .75), .85, 1.6), R = size / 2, g = r.gates[b.gate], n = r.gates[b.gate + 1], from = r.gates[b.gate - 1], sn = Math.sin(r.upHeading), cs = Math.cos(r.upHeading);
   // m sizes the symbols: on a small map they take up a larger share, so that they stay readable
-  // the whole course from the top gate to the bottom gate, always at the same scale; only a boat that leaves it makes the map wider
-  const all = ui.all?.race === r ? ui.all : ui.all = { race: r, ...around(r.gates) }, off = [all.x - b.x, all.z - b.z], far = Math.max(all.r + 45, Math.hypot(...off) + 25); ui.range = ui.range && ui.was === r ? ui.range + (far - ui.range) * .05 : far; ui.was = r;
+  const to = g ?? r.gates.at(-1), want = { x: (b.x + to.x) / 2, z: (b.z + to.z) / 2, range: Math.max(130, Math.hypot(b.x - to.x, b.z - to.z) * .58 + 40) };
+  if (ui.was !== r) { ui.was = r; ui.mid = { x: want.x, z: want.z }; ui.range = want.range; }
+  const now = performance.now(), ease = 1 - Math.exp((ui.at ?? now) / 500 - now / 500); ui.at = now;
+  const all = ui.mid; for (const q of ['x', 'z']) all[q] += (want[q] - all[q]) * ease; // glides over to the next gate
+  ui.range = Math.max(ui.range + (want.range - ui.range) * ease, Math.hypot(b.x - all.x, b.z - all.z) + 25);
   const k = R / ui.range, P = (px, pz) => { const dx = px - all.x, dz = pz - all.z; return [R + (dx * cs - dz * sn) * k, R + (dx * sn + dz * cs) * k]; }, [bx, by] = P(b.x, b.z);
   const shape = (pts, fill) => { x.beginPath(); for (const p of pts) x.lineTo(...P(...p)); x.closePath(); x.fillStyle = fill; x.fill(); };
   const gate = (q, colour, lw) => { let [p, o] = q.posts.map((v) => P(...v)); const mx = (p[0] + o[0]) / 2, my = (p[1] + o[1]) / 2, half = Math.hypot(p[0] - o[0], p[1] - o[1]) / 2, grow = Math.max(1, m * .034 / half);
@@ -343,7 +347,8 @@ function drawRadar(ui, r, me) {
     gate(g, g.finish ? '#e0a030' : '#cf3f2a', m * .018); enter(g, g.finish ? '#e0a030' : '#cf3f2a'); label(g, b.gate, g.finish ? '#9a6a10' : '#cf3f2a', m * .046);
   }
   for (const o of r.boats) if (o.i !== me) { const q = view.see(o.i); x.beginPath(); x.arc(...P(q.x, q.z), m * .016, 0, 7); x.fillStyle = TEAMS[o.i].color; x.fill(); x.strokeStyle = '#efe5c9'; x.lineWidth = m * .006; x.stroke(); }
-  const s = m * .03; x.beginPath(); x.moveTo(bx, by - s * 1.5); x.quadraticCurveTo(bx + s * 1.1, by, bx + s * .6, by + s); x.lineTo(bx - s * .6, by + s); x.quadraticCurveTo(bx - s * 1.1, by, bx, by - s * 1.5); // your boat, always in view
+  const s = m * .03; x.save(); x.translate(bx, by); x.rotate(r.upHeading - b.h); // your boat, always in view, turned the way it sails
+  x.beginPath(); x.moveTo(0, -s * 1.5); x.quadraticCurveTo(s * 1.1, 0, s * .6, s); x.lineTo(-s * .6, s); x.quadraticCurveTo(-s * 1.1, 0, 0, -s * 1.5); x.restore();
   x.fillStyle = TEAMS[me].color; x.fill(); // smaller than life on the water, so that the course stays readable
   x.strokeStyle = '#efe5c9'; x.lineWidth = m * .009; x.stroke();
 }

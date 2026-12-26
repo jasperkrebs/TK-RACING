@@ -69,7 +69,7 @@ Believable to sailors, playable for everyone else.
 - **Gust blow:** a gust hits the boat with a knock, harder the stronger the wind. In a storm that capsizes good crews too; in light wind it is hardly felt.
 - **Angles:** straight downwind is slow; gybing at about 140° gets there faster. Upwind about 45–50°.
 - **Gusts:** uneven darker patches with fine white ripples, in the same shape on the water, on the map and in the wind (`gustReach`, `gustForce`). They form beyond the windward edge, drift down the whole course with the wind, also when it shifts, and die beyond the bottom edge; nothing appears or vanishes on the course. For a minute or so more of them come down one side. The strong ones have more than 1.6 times the wind.
-- **Map:** the whole course from the top gate to the bottom gate at one fixed scale, turned so that up is where the bow points. Pale wedges are the boats' dirty air.
+- **Map:** never turns, the top gate is at the top. It zooms so that your boat and the next gate are always in view, with some water around them; other gates may be outside, then an arrow at the rim points to the one after the next. Pale wedges are the boats' dirty air.
 - **Dirty air:** up to about half the wind is gone close behind a sail, for 75 m along that boat's apparent wind (`dirty`). Upwind that hits boats to leeward and behind. Downwind a slow boat blankets the ones ahead; a fast foiler leaves its dirty air behind, so the leader has the clean wind (`own` in `boats.js`).
 - **Front sail:** the sail master sets it (2 s) with the wind from behind for a big push. Rolling it in takes 5 s, and towards the wind it only brakes.
 - **Next gates:** the next gate is red, the one after it orange. The screen names both and says which way the course turns.
@@ -88,7 +88,7 @@ Believable to sailors, playable for everyone else.
 - **Phones:** two lines to the computer, a fast one that never repeats old data (inputs, wind) and a sure one (seats, phases). Tilt is measured against gravity, so there is nothing to calibrate. Raise `src/version.js` with every release: phones with an older copy fetch the new one themselves.
 - **Boat classes:** picked in the lobby, the same for everyone (`src/sim/boats.js` for how they sail, `src/render/fleet.js` for how they look). AC40: flies early, fastest, no front sail, the crew swings the raised foil out. Nacra 17: flies, quick, the yardstick. 49er: no foils, nimble and tippy. IMOCA: heavy, lifts half out, steady in waves. The place only adds a stripe colour. 470: a light dinghy without foils, one crew on the trapeze, slower than the rest, but its round spinnaker makes straight downwind the fastest way down.
 - **No arrows:** nothing in the sky or on the water tells you where to steer. A small label marks the next gate, or the side it lies on. When to turn is up to the crew.
-- **Map:** the whole course from the top gate to the bottom gate at one fixed scale, turned so that up is where the bow points. Pale wedges are the boats' dirty air.
+- **Map:** never turns, the top gate is at the top. It zooms so that your boat and the next gate are always in view, with some water around them; other gates may be outside, then an arrow at the rim points to the one after the next. Pale wedges are the boats' dirty air.
 - **Course limits:** as in televised catamaran racing. Leaving the area slows you until you return.
 - **Marks:** pass through each gate in order. The map always shows the next one.
 - **Contact:** boats bump and both lose speed. Real right-of-way rules can come later as an option.
@@ -173,3 +173,11 @@ Later: water cannon, more courses, right-of-way rules.
 The wind rests, swings over within some seconds, mostly back across the middle, sometimes further the same way, and trembles a little; about one swing in eight goes from one end to the other. It never leaves 15 degrees to either side (30 in all). More wind: wider, more often, with stronger gusts and more coming and going.
 
 The displays show realistic knots (`knots` in `boats.js`, `kn` in `courses.js`), while the race itself runs faster than life. Change the numbers there, not the physics.
+
+## Looking around
+
+Nobody can turn their head in the game, so three things do it, without a control:
+
+- The view turns towards the next gate when it lies beside the picture (`GLANCE` in `world.js`), as far as the boat stays in the middle.
+- The turn signal (`cue` in `race.js`): the gate's label counts down and turns green when the gate can be reached directly. It never says where to sail; turning earlier for a gust or a shift is up to the crew.
+- The helm's phone shows what lies around the boat, bow up, and turns green with the signal. It stays level while the phone is turned.
