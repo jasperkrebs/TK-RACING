@@ -52,7 +52,7 @@ function connect(code, name) {
 // The computer has a newer version than this page: fetch every file afresh, once, and carry on.
 const FILES = ['./', 'play.css', 'play.js', 'tilt.js', '../src/version.js', '../src/text.js', '../src/net/room.js', '../vendor/peerjs.min.js'];
 function outdated(theirs) {
-  if (!(theirs > VERSION)) { $('old').hidden = false; $('old').textContent = L('The page on the computer is out of date. Reload it there.', 'Die Seite am Computer ist veraltet. Bitte dort neu laden.'); return false; }
+  if (!(theirs > VERSION)) { $('old').hidden = false; $('old').textContent = L('The computer still has the old version. Press Ctrl + F5 there.', 'Der Computer hat noch die alte Version. Dort Strg + F5 drücken.'); return false; }
   if (page.get('tk-fresh') === String(theirs)) return false;
   page.set('tk-fresh', String(theirs)); Promise.allSettled(FILES.map((f) => fetch(f, { cache: 'reload' }))).then(() => location.reload()); return true;
 }

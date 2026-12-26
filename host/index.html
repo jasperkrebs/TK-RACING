@@ -8,6 +8,22 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&display=swap">
 <link rel="stylesheet" href="host.css">
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<script>
+// Browsers keep the files of the game for ten minutes, also when the page is reloaded. So ask for the newest version past that store and,
+// if it is another one than last time, fetch every file afresh and start again, once. In here, so that it works even if old and new files don't fit together.
+window.fresh = async (running = Infinity) => {
+  try {
+    const v = +(await (await fetch('../src/version.js', { cache: 'no-store' })).text()).match(/VERSION = (\d+)/)[1];
+    if ((localStorage.getItem('tk-have') === String(v) && !(running < v)) || sessionStorage.getItem('tk-tried') === String(v)) return;
+    const used = performance.getEntriesByType('resource').filter((e) => e.name.startsWith(new URL('..', location.href.split('?')[0]).href)), files = used.map((e) => e.name.split('#')[0]);
+    if (running === Infinity && used.every((e) => e.transferSize > 0)) { localStorage.setItem('tk-have', v); return; } // nothing came out of the store: all new already
+    const got = await Promise.all([...new Set([location.href.split('#')[0], new URL('../src/version.js', location.href).href, ...files])].map((f) => fetch(f, { cache: 'reload' })));
+    if (got.some((r) => !r.ok) || document.body.dataset.phase !== 'lobby') return; // try again next time
+    sessionStorage.setItem('tk-tried', v); localStorage.setItem('tk-have', v); location.reload();
+  } catch { /* offline, or storage blocked: play with what is here */ }
+};
+addEventListener('load', () => window.fresh());
+</script>
 <script src="../vendor/peerjs.min.js"></script>
 <script src="../vendor/qrcode.js"></script>
 </head>
