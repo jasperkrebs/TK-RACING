@@ -82,7 +82,7 @@ Believable to sailors, playable for everyone else.
 - **Crash:** boats that run into each other hard both capsize, and both crews have to shake. Gentle touches and the first seconds after the start only bump.
 - **Boat classes:** picked in the lobby, the same for everyone (`src/sim/boats.js` for how they sail, `src/render/fleet.js` for how they look). AC40: flies early, fastest, no front sail, the crew swings the raised foil out. Nacra 17: flies, quick, the yardstick. 49er: no foils, nimble and tippy. IMOCA: heavy, lifts half out, steady in waves. The place only adds a stripe colour.
 - **No arrows:** nothing in the sky or on the water tells you where to steer. A small label marks the next gate, or the side it lies on. When to turn is up to the crew.
-- **Map:** large and round, bottom right, about 40% of each screen's width. It turns with the boat: up is where the bow points. Small symbols on a wide view: the next gate in red (gold for the finish) with a dashed line to it, the one after it in orange. A gate beyond the map is a small pointer at the rim.
+- **Map:** large and round, bottom right, about half of each screen's width. It turns with the boat: up is where the bow points. Small symbols on a wide view: the next gate in red (gold for the finish) with a dashed line to it, the one after it in orange. A gate beyond the map is a small pointer at the rim.
 - **Course limits:** as in televised catamaran racing. Leaving the area slows you until you return.
 - **Marks:** pass through each gate in order. The map always shows the next one.
 - **Contact:** boats bump and both lose speed. Real right-of-way rules can come later as an option.
