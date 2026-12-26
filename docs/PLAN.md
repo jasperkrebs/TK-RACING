@@ -68,7 +68,7 @@ Believable to sailors, playable for everyone else.
 - **Flying:** in the air the boat floats like on a soft spring: it swings above its height, bobs, banks into turns, and the water falls silent. High and fast is also the edge: leaning over far or a hard rudder makes the foils hiss, and after about a second they let go. The boat crashes down, loses speed and is knocked sideways.
 - **Gust blow:** a gust hits the boat with a knock, harder the stronger the wind. In a storm that capsizes good crews too; in light wind it is hardly felt.
 - **Angles:** straight downwind is slow; gybing at about 140° gets there faster. Upwind about 45–50°.
-- **Gusts:** dark patches with white streaks, also on the map, with 1.4 times the wind. They drift downwind; sail through them for speed, and expect the push.
+- **Gusts:** uneven dark patches with white streaks, in the same shape on the water, on the map and in the wind (`gustReach`, `gustForce`). They roll in, blow for about half a minute to a minute and die away; the strong ones have more than 1.6 times the wind.
 - **Front sail:** the sail master sets it (2 s) with the wind from behind for a big push. Rolling it in takes 5 s, and towards the wind it only brakes.
 - **Next gates:** the next gate is red, the one after it orange. The screen names both and says which way the course turns.
 - **Marks on the water:** green start box and red line before the start, a line at the next gate, a marked course edge.
@@ -79,8 +79,12 @@ Believable to sailors, playable for everyone else.
 ## Racing
 
 - **Flying start:** a 40 to 60 second countdown while everyone is already sailing. Crossing early costs a few seconds of slow sailing, so nobody has to turn back.
-- **Crash:** boats that run into each other hard both capsize, and both crews have to shake. Gentle touches and the first seconds after the start only bump.
-- **Boat classes:** picked in the lobby, the same for everyone (`src/sim/boats.js` for how they sail, `src/render/fleet.js` for how they look). AC40: flies early, fastest, no front sail, the crew swings the raised foil out. Nacra 17: flies, quick, the yardstick. 49er: no foils, nimble and tippy. IMOCA: heavy, lifts half out, steady in waves. The place only adds a stripe colour.
+- **Crash:** in a hard collision only the boat that had to give way capsizes, decided by the Racing Rules of Sailing: port/starboard (10), windward/leeward (11), clear astern (12), tacking (13), room at the mark (18), a boat returning to the start (21). The other boat sails on, protected for a moment. Gentle touches and the first seconds after the start only bump.
+- **Gates:** count from one side only, marked by an arrowhead on the map. Coming from behind you sail round the outside; going back through undoes the gate. Hitting a pillar capsizes the boat.
+- **Early start:** over the line at the gun means going back behind it and starting again.
+- **Gate distance:** 300 to 1000 m on average, set in the lobby.
+- **Phones:** two lines to the computer, a fast one that never repeats old data (inputs, wind) and a sure one (seats, phases). Tilt is measured against gravity, so there is nothing to calibrate. Raise `src/version.js` with every release: phones with an older copy fetch the new one themselves.
+- **Boat classes:** picked in the lobby, the same for everyone (`src/sim/boats.js` for how they sail, `src/render/fleet.js` for how they look). AC40: flies early, fastest, no front sail, the crew swings the raised foil out. Nacra 17: flies, quick, the yardstick. 49er: no foils, nimble and tippy. IMOCA: heavy, lifts half out, steady in waves. The place only adds a stripe colour. 470: a light dinghy without foils, one crew on the trapeze, slower than the rest, but its round spinnaker makes straight downwind the fastest way down.
 - **No arrows:** nothing in the sky or on the water tells you where to steer. A small label marks the next gate, or the side it lies on. When to turn is up to the crew.
 - **Map:** large and round, bottom right, about half of each screen's width. It turns with the boat: up is where the bow points. Small symbols on a wide view: the next gate in red (gold for the finish) with a dashed line to it, the one after it in orange. A gate beyond the map is a small pointer at the rim.
 - **Course limits:** as in televised catamaran racing. Leaving the area slows you until you return.

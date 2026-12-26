@@ -105,7 +105,7 @@ export function makeBoat(style, shared, color, emblem, kind = 'nacra17') {
   const jib = new THREE.Mesh(sailGeometry(make.jib.h, make.jib.foot, .25, .1, .14), jibMat);
   jib.position.set(0, make.jib.y, make.jib.z); jib.rotation.order = 'YXZ'; tilt.add(jib);
   // The big front sail for downwind, and the thin roll it leaves when it is put away. The AC40 has none.
-  const k = make.kite ?? { y: 1.3, z: -6.7, h: 14.5, foot: 6.4 }, kite = new THREE.Mesh(sailGeometry(k.h, k.foot, .5, 1.9, .34), sailMaterial(style, shared, color, 9, make.print)), roll = new THREE.Group();
+  const k = make.kite ?? { y: 1.3, z: -6.7, h: 14.5, foot: 6.4 }, kite = new THREE.Mesh(k.round ? sailGeometry(k.h, k.foot, .9, 2.6, .5) : sailGeometry(k.h, k.foot, .5, 1.9, .34), sailMaterial(style, shared, color, 9, make.print)), roll = new THREE.Group();
   kite.position.set(0, k.y, k.z); kite.rotation.order = 'YXZ'; tilt.add(kite);
   roll.position.set(0, k.y, k.z); roll.rotation.x = -stay(k); tilt.add(roll); add(tube(.13, k.h, .07), color, [0, k.h / 2, 0], roll);
   kite.visible = roll.visible = false;
@@ -119,7 +119,7 @@ export function makeBoat(style, shared, color, emblem, kind = 'nacra17') {
     for (const s of [-1, 1]) { const arm = new THREE.Group(); arm.position.set(s * 1.25, .45, -.7); tilt.add(arm); arms.push([s, arm]);
       add(new THREE.SphereGeometry(.34, 14, 10), CARBON, [0, 0, 0], arm); add(box(.2, 3.1, .62), CARBON, [0, -1.55, 0], arm); add(new THREE.SphereGeometry(1, 12, 8).scale(.2, .2, 1), color, [0, -3.1, 0], arm); add(box(2.5, .1, .5), accent, [0, -3.1, 0], arm); }
     add(box(.1, 3, .5), dark, [0, -1.3, 5.3], foils); add(box(1.7, .08, .36), dark, [0, -2.75, 5.3], foils);
-  } else if (kind === '49er') { add(box(.09, 2.2, .75), WHITE, [0, -1.3, -.5], foils); add(box(.08, 1.5, .5), WHITE, [0, -.6, 5.05], foils); }
+  } else if (kind === '49er' || kind === '470') { add(box(.09, 2.2, .75), WHITE, [0, -1.3, -.5], foils); add(box(.08, 1.5, .5), WHITE, [0, -.6, 5.05], foils); }
   else {
     for (const s of [-1, 1]) { // long foils that swing out and up again, like a moustache
       const arc = new THREE.CatmullRomCurve3([[1.9, .55], [2.9, -.15], [3.9, -.45], [4.7, .15], [5, 1.35]].map(([x, y]) => new THREE.Vector3(s * x, y, -.9)));
@@ -138,7 +138,7 @@ export function makeBoat(style, shared, color, emblem, kind = 'nacra17') {
     if (pod) add(new THREE.CapsuleGeometry(.27, .2, 4, 10), CARBON, [0, .02, 0], c);
     return c;
   });
-  const wires = make.crew !== 'wire' ? [] : crew.map((c) => { const w = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 5), flat(shared, dark)); w.position.z = c.position.z; w.visible = false; tilt.add(w); return w; }); // trapeze
+  const wires = make.crew !== 'wire' && make.crew !== 'one' ? [] : crew.map((c, i) => { if (make.crew === 'one' && i === 0) return null; const w = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 5), flat(shared, dark)); w.position.z = c.position.z; w.visible = false; tilt.add(w); return w; }); // trapeze
   return { root, tilt, boom, crew,
     // sheet: boom angle in radians; luff 0..1 makes the cloth flap; hike 0..1 leans the crew out
     // side: +1 sails to the right, -1 to the left; weight: -1 crew on the left hull .. 1 on the right
@@ -159,7 +159,7 @@ export function makeBoat(style, shared, color, emblem, kind = 'nacra17') {
         const w = Math.max(-1, Math.min(1, weight * (i ? 1 : .9)));
         const deck = Math.max(-1, Math.min(1, w / .6)), out = Math.max(0, Math.abs(w) - .6) / .4, s = Math.sign(w); // feet on the rail, then hanging outside it
         c.position.x = deck * make.rail; c.position.y = (make.crew === 'rail' ? 1.5 : 1.1) - .15 * (1 - deck * deck); c.scale.x = w > 0 ? -1 : 1;
-        c.rotation.z = -deck * (.1 + hike * .3) - s * out * (wires.length ? 1.0 + i * .08 : .45);
+        c.rotation.z = -deck * (.1 + hike * .3) - s * out * (wires[i] ? 1.0 + i * .08 : .45);
         const wire = wires[i]; if (!wire) return; const lean = c.rotation.z, hx = c.position.x - Math.sin(lean) * 1.1, hy = c.position.y + Math.cos(lean) * 1.1, dx = -hx, dy = 13 - hy;
         wire.visible = out > .05; wire.position.set(hx + dx / 2, hy + dy / 2, c.position.z / 2 - .5); wire.scale.y = Math.hypot(dx, dy); wire.rotation.z = -Math.atan2(dx, dy);
       });

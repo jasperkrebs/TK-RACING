@@ -42,6 +42,15 @@ export const LOOKS = {
       p.add(BOX, '#aab4bc', 0, .84, 2.2, 1.35, .04, 5); p.add(BOX, accent, 0, .95, -2.6, .22, .05, 3.4); bar(p, CARBON, [0, .95, -3], [0, 1, -7.5], .08);
       bar(p, GREY, [0, .95, 4.8], [.5, 1.35, 2.7], .04); bar(p, CARBON, [0, 1.1, -1.45], [0, 1.95, .1], .05); },
   },
+  '470': { // the Olympic two-person dinghy: rounded white hull, pointed white sails, a ball of a spinnaker; one on the wire, the other sits on the rail
+    print: 1, wet: .95, rail: 1.55, crew: 'one', mast: 14.8, foot: 2, sail: { edge: (v) => [0, 4.5 * (1 - v) + .28 + .5 * Math.sin(Math.PI * v)], y: (u, v) => v * 12.6 }, bottom: WHITE, deck: WHITE, float: .7,
+    hulls: [{ x: 0, z: [4.6, -4.9], half: (t) => 1.55 * Math.pow(1 - Math.pow(t, 2.5), .75) * (.8 + .2 * Math.min(1, t * 3)), deck: (t) => .82 + .25 * t * t, keel: (t) => -.1 + .6 * Math.pow(t, 5) - .24 * Math.sin(Math.PI * t), rake: -.25 }],
+    jib: { y: 1.1, z: -4.5, h: 9.4, foot: 2.9 }, kite: { y: 2.2, z: -4.9, h: 11.8, foot: 6.6, round: true },
+    decor(p, team, accent) {
+      p.add(BOX, '#b9c3c8', 0, .85, 1.7, 1.7, .05, 4.8); for (const s of SIDES) { p.add(BALL, WHITE, s * 1.12, .92, 1.5, .4, .24, 2.7); p.add(BOX, team, s * 1.14, 1.15, 1.5, .4, .03, 3.6); }
+      p.add(BOX, WHITE, 0, 1, .7, 2, .16, .4); p.add(BOX, accent, 0, 1.03, -2.7, .3, .05, 2.4);
+      bar(p, GREY, [0, 1, 4.5], [.5, 1.35, 2.6], .04); bar(p, CARBON, [0, 1.15, -1.45], [0, 1.95, .1], .05); },
+  },
   imoca: { // the ocean racer: broad and powerful, long curved foils, crew under a hard roof
     print: 3, wet: 1.75, rail: 1.95, crew: 'rail', mast: 18.6, foot: 2.75, sail: square(5.9, 2.1, 1, 15.6), bottom: CARBON, deck: WHITE, float: .5,
     hulls: [{ x: 0, z: [6.3, -7], half: (t) => 2.25 * Math.pow(1 - Math.pow(t, 3.6), .72) * (.93 + .07 * Math.min(1, t * 4)), deck: (t) => 1.25 + .35 * t * t, keel: (t) => -.15 - .3 * Math.sin(Math.PI * t) + .85 * Math.pow(t, 6), rake: -.1 }],

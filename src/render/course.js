@@ -11,7 +11,7 @@ function makeGate(place, shared, half) { const p = pot(), paint = flat(shared, O
 
 export function makeCourse(style, shared, race, height) {
   const group = new THREE.Group(), gates = [], floats = [], place = SCENERY[race.cfg.theme] ?? SCENERY.japan;
-  const red = rgb(NEXT), gold = rgb(FINISH), other = rgb(OTHER), after = rgb(AFTER);
+  const red = rgb(NEXT), gold = rgb(FINISH), other = rgb(OTHER), after = rgb(AFTER), dull = rgb('#7c4a46');
   race.gates.forEach((gate, i) => {
     if (gate.start) { // the start: two flagged buoys and a line of floats
       gate.posts.forEach(([x, z]) => { const b = makeBuoy(style, shared, NEXT); b.scale.setScalar(1.5); floats.push({ o: b, x, z }); });
@@ -26,18 +26,19 @@ export function makeCourse(style, shared, race, height) {
     group.add(t.g); gates.push({ ...t, x: gate.x, z: gate.z, ids: [i] });
   });
   // edge of the course
+  const wide = Math.max(1, race.cfg.spread ?? 1), gap = 26 * wide;
   const [u0, u1, c0, c1] = race.cfg.bounds, geo = new THREE.ConeGeometry(1.1, 3.2, 10), mat = flat(shared, FINISH), ink = outline(shared, .05);
   const edge = (u, c) => { const [x, z] = race.world(u, c), o = new THREE.Group(); o.add(new THREE.Mesh(geo, mat), new THREE.Mesh(geo, ink)); floats.push({ o, x, z }); };
-  for (let u = u0; u <= u1; u += 26) { edge(u, c0); edge(u, c1); }
-  for (let c = c0 + 26; c < c1; c += 26) { edge(u0, c); edge(u1, c); }
+  for (let u = u0; u <= u1; u += gap) { edge(u, c0); edge(u, c1); }
+  for (let c = c0 + gap; c < c1; c += gap) { edge(u0, c); edge(u1, c); }
   for (const f of floats) group.add(f.o);
   const scenery = makeScenery(place, shared, race, height); group.add(scenery.group);
   const last = race.gates.length - 1;
   return { group,
     step(t) { scenery.step(t); floats.forEach((f, i) => { f.o.position.set(f.x, height(f.x, f.z, t) + (f.line ? .1 : .3), f.z); if (!f.line) f.o.rotation.set(Math.sin(t * 1.3 + i) * .12, 0, Math.cos(t * 1.1 + i) * .14); }); },
     // colour the gates as one boat sees them
-    view(next) {
-      for (const g of gates) g.paint.uniforms.uColor.value = g.ids.includes(next) ? (next === last ? gold : red) : g.ids.includes(next + 1) ? (next + 1 === last ? gold : after) : other; } };
+    view(next, wrongSide) { // dull while you are on its wrong side
+      for (const g of gates) g.paint.uniforms.uColor.value = g.ids.includes(next) ? (wrongSide ? dull : next === last ? gold : red) : g.ids.includes(next + 1) ? (next + 1 === last ? gold : after) : other; } };
 }
 
 // Islands around the course, boats that watch, and gulls. Always the same for a race, never in the way.
@@ -46,7 +47,7 @@ function makeScenery(place, shared, race, height) {
   let seed = 11 + race.cfg.id.length * 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const [u0, u1, c0, c1] = race.cfg.bounds, um = (u0 + u1) / 2, cm = (c0 + c1) / 2;
   for (let i = 0; i < 9; i++) { // just outside the edge, all the way round, and big enough to see where you are
-    const a = (i + rnd() * .6) / 9 * Math.PI * 2, size = 15 + rnd() * 14, out = size * 1.5 + 14 + rnd() * 30, cu = Math.cos(a), cc = Math.sin(a), m = Math.max(Math.abs(cu), Math.abs(cc));
+    const a = (i + rnd() * .6) / 9 * Math.PI * 2, size = (15 + rnd() * 14) * Math.min(1.7, Math.max(1, race.cfg.spread ?? 1) ** .5), out = size * 1.5 + 14 + rnd() * 30, cu = Math.cos(a), cc = Math.sin(a), m = Math.max(Math.abs(cu), Math.abs(cc));
     const [x, z] = race.world(um + cu / m * (u1 - um + out), cm + cc / m * (c1 - cm + out)), [mx, mz] = race.world(um, cm); coast.at(x, 0, z, Math.atan2(mx - x, mz - z) + (rnd() - .5) * .8); place.island(coast, size, rnd, i); // its front faces the course
   }
   group.add(coast.pour(shared, .12));
