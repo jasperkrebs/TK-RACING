@@ -71,6 +71,7 @@ hostRoom({
   leave(conn) { const p = players.get(conn.player); if (p?.conn === conn) { p.last = 0; paint(); } },
   message(conn, d) {
     if (d.t === 'hello' && typeof d.id === 'string' && d.id !== KEYS) {
+      if (d.v > VERSION && phase === 'lobby') window.fresh?.(VERSION); // this page is older than the phone
       conn.player = d.id; let p = players.get(d.id);
       if (!p) { if (players.size >= MAX * 2) return; p = { id: d.id, seat: null }; players.set(d.id, p); fitTeams(); p.seat ??= freeSeat(); }
       if (p.conn && p.conn !== conn) p.conn.close();
