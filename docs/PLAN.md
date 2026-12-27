@@ -176,8 +176,11 @@ The displays show realistic knots (`knots` in `boats.js`, `kn` in `courses.js`),
 
 ## Looking around
 
-Nobody can turn their head in the game, so three things do it, without a control:
+Nobody can turn their head in the game, so four things help, without a control:
 
-- The view turns towards the next gate when it lies beside the picture (`GLANCE` in `world.js`), as far as the boat stays in the middle.
-- The turn signal (`cue` in `race.js`): the gate's label counts down and turns green when the gate can be reached directly. It never says where to sail; turning earlier for a gust or a shift is up to the crew.
-- The helm's phone shows what lies around the boat, bow up, and turns green with the signal. It stays level while the phone is turned.
+- The compass at the top of each picture (`drawStrip` in `host.js`): all around the boat laid out flat, with the gates, the other boats, the wind and the wedge that is too close to it.
+- The view turns towards the next gate when it lies beside the picture (`GLANCE` in `world.js`). A family tester liked this a lot; for those it confuses, a button in the lobby and the V key switch it off.
+- From four boats up the pictures stand in two rows (`rowsOf` in `world.js`), which makes each of them much wider.
+- The helm's phone shows what lies around the boat, bow up, with the red wedge that is too close to the wind. It stays level while the phone is turned.
+
+Nothing says when to turn or where to sail: neither a line on the water nor a signal. That judgment is the game.
